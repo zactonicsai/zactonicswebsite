@@ -1,0 +1,2588 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI Agent Operations · Enterprise Simulation Console</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Serif:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'],
+          mono: ['"IBM Plex Mono"', 'monospace'],
+          serif: ['"IBM Plex Serif"', 'serif'],
+        },
+        colors: {
+          ibm: {
+            50:  '#edf5ff',
+            100: '#d0e2ff',
+            200: '#a6c8ff',
+            300: '#78a9ff',
+            400: '#4589ff',
+            500: '#0f62fe',  // IBM Blue 60 - signature
+            600: '#0043ce',
+            700: '#002d9c',
+            800: '#001d6c',
+            900: '#001141',
+            950: '#000814',
+          },
+          gray: {
+            10:  '#f4f4f4',
+            20:  '#e0e0e0',
+            30:  '#c6c6c6',
+            40:  '#a8a8a8',
+            50:  '#8d8d8d',
+            60:  '#6f6f6f',
+            70:  '#525252',
+            80:  '#393939',
+            90:  '#262626',
+            100: '#161616',
+          }
+        },
+      }
+    }
+  }
+</script>
+<style>
+  html, body { background:#f4f4f4; color:#161616; font-family:'IBM Plex Sans',sans-serif; }
+  .mono { font-family:'IBM Plex Mono', monospace; }
+  .serif { font-family:'IBM Plex Serif', serif; }
+
+  /* IBM-style sharp edges, no border-radius */
+  .ibm-card { background:#fff; border:1px solid #e0e0e0; }
+  .ibm-card:hover { border-color:#0f62fe; }
+
+  /* Diagonal hatch pattern for IBM branded feel */
+  .hatch {
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0,
+      transparent 6px,
+      rgba(15,98,254,0.08) 6px,
+      rgba(15,98,254,0.08) 7px
+    );
+  }
+  .hatch-dark {
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0,
+      transparent 8px,
+      rgba(255,255,255,0.06) 8px,
+      rgba(255,255,255,0.06) 9px
+    );
+  }
+
+  /* Pulsing dot for live signals */
+  @keyframes pulseDot {
+    0%, 100% { transform: scale(1); opacity:1; }
+    50%      { transform: scale(1.4); opacity:.5; }
+  }
+  .pulse-dot { animation: pulseDot 1.6s ease-in-out infinite; }
+
+  /* Data flow ticker bars */
+  @keyframes dataBar {
+    0%   { transform: scaleY(.2); }
+    50%  { transform: scaleY(1); }
+    100% { transform: scaleY(.2); }
+  }
+  .bar-anim { transform-origin: bottom; animation: dataBar 1.4s ease-in-out infinite; }
+
+  /* Token / packet flow on flow diagrams */
+  @keyframes packetMove {
+    from { offset-distance: 0%; }
+    to   { offset-distance: 100%; }
+  }
+  .packet { animation: packetMove 3s linear infinite; }
+
+  /* Flow path stroke draw */
+  @keyframes drawPath {
+    from { stroke-dashoffset: 1200; }
+    to   { stroke-dashoffset: 0; }
+  }
+  .draw-path { stroke-dasharray: 1200; animation: drawPath 1.6s ease-out forwards; }
+
+  /* Console blinking cursor */
+  @keyframes blink { 50% { opacity: 0; } }
+  .cursor::after { content:'_'; margin-left:2px; animation: blink 1s steps(1) infinite; }
+
+  /* Section reveal for flow diagram */
+  .flow-collapsed { max-height: 0; overflow: hidden; transition: max-height .5s ease-in-out; }
+  .flow-expanded  { max-height: 900px; transition: max-height .7s ease-in-out; }
+
+  /* Cost-savings counter shimmer */
+  .savings-glow { box-shadow: inset 0 0 0 1px rgba(15,98,254,0.18); }
+
+  /* Modal */
+  .modal-backdrop { background: rgba(0,17,65,0.72); backdrop-filter: blur(4px); }
+
+  /* Subtle scan line effect on hero */
+  .scanlines {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      rgba(255,255,255,0.0) 0px,
+      rgba(255,255,255,0.0) 2px,
+      rgba(255,255,255,0.04) 3px
+    );
+  }
+
+  /* Marquee status bar */
+  @keyframes marquee { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+  .marquee { animation: marquee 60s linear infinite; }
+
+  /* Section number badge */
+  .num-badge {
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color:#0f62fe;
+  }
+
+  /* Live log */
+  .log-line { opacity: 0; animation: logIn .4s ease forwards; }
+  @keyframes logIn { from { opacity:0; transform: translateY(4px); } to { opacity:1; transform:none; } }
+
+  /* Disable focus rings only for buttons that show their own indicator */
+  button:focus-visible { outline: 2px solid #0f62fe; outline-offset: 2px; }
+
+  /* === Agent live-run additions === */
+
+  /* Spinner for executing button */
+  @keyframes spinSlow { to { transform: rotate(360deg); } }
+  .anim-spin { animation: spinSlow 1s linear infinite; transform-origin: center; }
+
+  /* Big trigger button hover pulse */
+  @keyframes triggerGlow {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); }
+    50%      { box-shadow: 0 0 0 4px rgba(255,255,255,0.22); }
+  }
+  .trigger-btn:not(:disabled):hover { animation: triggerGlow 1.4s ease-in-out infinite; }
+  .trigger-btn:disabled { cursor: not-allowed; opacity: 0.85; }
+
+  /* Capability icon tile */
+  .cap-tile { background:#001d6c; color:#fff; }
+  .cap-tile svg { width: 100%; height: 100%; }
+
+  /* Agent avatar tile */
+  .agent-avatar { background:#d0e2ff; color:#002d9c; }
+  .agent-avatar svg { width: 100%; height: 100%; }
+
+  /* Live console for run panel */
+  .run-console { background:#000; color:#33b1ff; min-height: 130px; max-height: 200px; overflow-y: auto; }
+
+  /* Step dot transitions */
+  .step-dot { transition: background-color .3s ease, transform .3s ease; }
+
+  /* Status pill */
+  .status-pill {
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    padding: 2px 8px;
+    text-transform: uppercase;
+  }
+  .status-idle     { background:#c6c6c6; color:#161616; }
+  .status-running  { background:#f1c21b; color:#161616; }
+  .status-complete { background:#198038; color:#fff; }
+
+  /* === Before / After review panel === */
+  .ba-pane { background:#fff; border:1px solid #e0e0e0; }
+  .ba-pane-header {
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 10px; letter-spacing:.16em; text-transform:uppercase;
+    padding: 8px 12px; display:flex; align-items:center; gap:8px;
+  }
+  .ba-before-header { background:#393939; color:#fff; }
+  .ba-after-header  { background:#002d9c; color:#fff; }
+
+  /* Redline marks for contract review */
+  .redline del {
+    background:#fff1f1; color:#a2191f;
+    text-decoration: line-through;
+    text-decoration-thickness: 1.5px;
+    padding: 0 3px;
+  }
+  .redline ins {
+    background:#defbe6; color:#0e6027;
+    text-decoration: none;
+    border-bottom: 1.5px solid #24a148;
+    padding: 0 3px;
+  }
+  /* sticky annotation rail color */
+  .annotation-add  { color:#0043ce; border-color:#a6c8ff; }
+  .annotation-warn { color:#a2191f; border-color:#ffb3b8; }
+
+  /* Fade-in for opened review panel */
+  @keyframes fadeUp { from { opacity:0; transform: translateY(6px); } to { opacity:1; transform:none; } }
+  .ba-pane { animation: fadeUp .4s ease both; }
+</style>
+</head>
+<body class="min-h-screen">
+
+<!-- ============================================================
+     TOP NAV  (IBM-style thin black masthead)
+============================================================ -->
+<header class="bg-gray-100 text-white">
+  <div class="max-w-[1400px] mx-auto flex items-center h-12 px-4 gap-6">
+    <div class="flex items-center gap-3">
+      <!-- IBM-style 8-bar logomark -->
+      <svg width="46" height="20" viewBox="0 0 46 20">
+        <g fill="#fff">
+          <rect x="0"  y="2"  width="46" height="2"/>
+          <rect x="0"  y="6"  width="46" height="2"/>
+          <rect x="0"  y="10" width="46" height="2"/>
+          <rect x="0"  y="14" width="46" height="2"/>
+        </g>
+        <g fill="#161616">
+          <rect x="6"  y="2" width="2" height="14"/>
+          <rect x="14" y="2" width="2" height="14"/>
+          <rect x="22" y="2" width="2" height="14"/>
+          <rect x="30" y="2" width="2" height="14"/>
+          <rect x="38" y="2" width="2" height="14"/>
+        </g>
+      </svg>
+      <span class="mono text-xs tracking-widest text-gray-30">/ AGENT OPS CONSOLE</span>
+    </div>
+    <nav class="hidden md:flex gap-5 text-sm text-gray-30 ml-8">
+      <a href="#dashboard" class="hover:text-white">Dashboard</a>
+      <a href="#features"  class="hover:text-white">Capabilities</a>
+      <a href="#savings"   class="hover:text-white">ROI</a>
+      <a href="#fleet"     class="hover:text-white">Agent Fleet</a>
+    </nav>
+    <div class="ml-auto flex items-center gap-4 mono text-[11px] text-gray-30">
+      <span class="flex items-center gap-2">
+        <span class="w-1.5 h-1.5 bg-emerald-400 rounded-full pulse-dot"></span>
+        SYS: NOMINAL
+      </span>
+      <span id="liveClock">--:--:-- UTC</span>
+      <span class="hidden sm:inline">REGION: US-EAST-2</span>
+    </div>
+  </div>
+</header>
+
+<!-- ============================================================
+     HERO  (IBM blue panel with hatch + scan)
+============================================================ -->
+<section id="dashboard" class="relative bg-ibm-700 text-white overflow-hidden">
+  <div class="absolute inset-0 hatch-dark opacity-70 pointer-events-none"></div>
+  <div class="absolute inset-0 scanlines pointer-events-none"></div>
+
+  <div class="max-w-[1400px] mx-auto px-4 py-14 md:py-20 relative grid grid-cols-1 lg:grid-cols-12 gap-10">
+    <div class="lg:col-span-7">
+      <div class="flex items-center gap-2 mono text-[11px] tracking-[0.25em] text-ibm-200 mb-6">
+        <span class="w-2 h-2 bg-ibm-200 pulse-dot"></span>
+        <span>ENTERPRISE&nbsp;//&nbsp;AGENTIC&nbsp;OPERATIONS&nbsp;//&nbsp;v4.7</span>
+      </div>
+      <h1 class="serif text-4xl md:text-6xl leading-[1.05] tracking-tight font-light mb-6">
+        Watch a workforce of <span class="font-semibold text-ibm-200">AI agents</span> run your business —
+        <em class="italic font-normal">live</em>.
+      </h1>
+      <p class="text-lg text-ibm-100 max-w-2xl mb-8 leading-relaxed">
+        A simulation of how autonomous agents handle the work that fills the inboxes, spreadsheets, and slacks
+        of every information worker in the enterprise. Click any capability to inspect its flow,
+        the products that power it, and the headcount it replaces.
+      </p>
+
+      <div class="flex flex-wrap gap-0">
+        <a href="#features" class="bg-white text-ibm-700 px-6 py-3.5 font-medium hover:bg-ibm-50 transition flex items-center gap-3">
+          Inspect the 13 Capabilities
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5"/></svg>
+        </a>
+        <a href="#savings"  class="border border-white text-white px-6 py-3.5 font-medium hover:bg-white/10 transition">
+          Jump to ROI Model
+        </a>
+      </div>
+    </div>
+
+    <!-- Live metric grid -->
+    <div class="lg:col-span-5 grid grid-cols-2 gap-px bg-white/20">
+      <div class="bg-ibm-800 p-5">
+        <div class="mono text-[10px] tracking-widest text-ibm-300">AGENTS · ACTIVE</div>
+        <div class="serif text-4xl font-light mt-2" id="m_agents">142</div>
+        <div class="mono text-[11px] text-emerald-300 mt-1">+12 last hour</div>
+      </div>
+      <div class="bg-ibm-800 p-5">
+        <div class="mono text-[10px] tracking-widest text-ibm-300">TASKS · COMPLETED 24H</div>
+        <div class="serif text-4xl font-light mt-2" id="m_tasks">28,431</div>
+        <div class="mono text-[11px] text-emerald-300 mt-1">+18.4% wow</div>
+      </div>
+      <div class="bg-ibm-800 p-5">
+        <div class="mono text-[10px] tracking-widest text-ibm-300">HOURS · SAVED MTD</div>
+        <div class="serif text-4xl font-light mt-2" id="m_hours">9,712</div>
+        <div class="mono text-[11px] text-emerald-300 mt-1">~58 FTE displaced</div>
+      </div>
+      <div class="bg-ibm-800 p-5">
+        <div class="mono text-[10px] tracking-widest text-ibm-300">USD · SAVED MTD</div>
+        <div class="serif text-4xl font-light mt-2">$<span id="m_dollars">912,440</span></div>
+        <div class="mono text-[11px] text-emerald-300 mt-1">vs. manual baseline</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom marquee status -->
+  <div class="border-t border-ibm-600 bg-ibm-800 overflow-hidden whitespace-nowrap">
+    <div class="marquee inline-flex gap-10 py-2 mono text-[11px] text-ibm-200">
+      <span>● AGENT-7842 · invoice-batch · 412 / 500 processed</span>
+      <span>● AGENT-1109 · cron · daily-pl-report scheduled 06:00</span>
+      <span>● AGENT-3301 · browser · scraping competitor pricing 14 SKUs</span>
+      <span>● AGENT-4521 · delegation · 6 sub-agents spawned for market scan</span>
+      <span>● AGENT-9001 · mcp · syncing salesforce → snowflake</span>
+      <span>● AGENT-2210 · code-exec · pandas pivot on Q3-finance.xlsx</span>
+      <!-- duplicate for seamless marquee -->
+      <span>● AGENT-7842 · invoice-batch · 412 / 500 processed</span>
+      <span>● AGENT-1109 · cron · daily-pl-report scheduled 06:00</span>
+      <span>● AGENT-3301 · browser · scraping competitor pricing 14 SKUs</span>
+      <span>● AGENT-4521 · delegation · 6 sub-agents spawned for market scan</span>
+      <span>● AGENT-9001 · mcp · syncing salesforce → snowflake</span>
+      <span>● AGENT-2210 · code-exec · pandas pivot on Q3-finance.xlsx</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     SECTION INTRO
+============================================================ -->
+<section id="features" class="max-w-[1400px] mx-auto px-4 pt-16 pb-6">
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-end">
+    <div class="lg:col-span-7">
+      <div class="num-badge mb-3">PART 01 · CAPABILITY DIRECTORY · 13 / 13</div>
+      <h2 class="serif text-3xl md:text-5xl font-light leading-tight">
+        Every capability, every business workflow,<br/>simulated end-to-end.
+      </h2>
+    </div>
+    <div class="lg:col-span-5 text-gray-70 leading-relaxed">
+      Each card below runs a continuous simulation of a real information-worker task.
+      <span class="text-ibm-700 font-medium">Click <span class="mono text-sm bg-ibm-50 px-1.5">Show Flow</span></span> to render the agent's execution path,
+      <span class="text-ibm-700 font-medium">click <span class="mono text-sm bg-ibm-50 px-1.5">How it works</span></span> for an engineering deep-dive,
+      and review the line-item ROI versus a salaried employee doing the same work.
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     FEATURE GRID  (rendered by JS from data array)
+============================================================ -->
+<main id="featureGrid" class="max-w-[1400px] mx-auto px-4 pb-16 grid grid-cols-1 md:grid-cols-2 gap-6"></main>
+
+<!-- ============================================================
+     SMALL BUSINESS PLAYBOOK
+============================================================ -->
+<section id="smb" class="bg-white border-t-4 border-ibm-700">
+  <div class="max-w-[1400px] mx-auto px-4 py-16 md:py-20">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 mb-12">
+      <div class="lg:col-span-7">
+        <div class="num-badge mb-3">PART 02 · SMALL BUSINESS PLAYBOOK</div>
+        <h2 class="serif text-3xl md:text-5xl font-light leading-tight">
+          Same agents.<br/>Different scale.
+          <span class="block font-semibold text-ibm-700 mt-1">For 5–50 person teams.</span>
+        </h2>
+      </div>
+      <div class="lg:col-span-5 text-gray-70 leading-relaxed flex items-end">
+        <p>The 13 capabilities above are the building blocks. Here's what they look like applied to the
+        daily work that piles up in <em>every</em> small business — the inbox, the leads list, the bill stack.
+        Same trigger. Same live execution. Same before/after review. Sized for the work in front of you.</p>
+      </div>
+    </div>
+
+    <!-- 3-card SMB grid -->
+    <div id="smbGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-6"></div>
+
+    <!-- SMB rollup totals -->
+    <div class="mt-10 bg-ibm-50 border border-ibm-200 grid grid-cols-1 md:grid-cols-4">
+      <div class="p-5 md:border-r border-ibm-200">
+        <div class="num-badge">SMB · MANUAL TOTAL</div>
+        <div class="serif text-3xl mt-1">$<span id="smbManual">0</span></div>
+        <div class="mono text-[10px] text-gray-60 mt-1">/ month, fully loaded</div>
+      </div>
+      <div class="p-5 md:border-r border-ibm-200">
+        <div class="num-badge">SMB · AGENT TOTAL</div>
+        <div class="serif text-3xl mt-1">$<span id="smbAgent">0</span></div>
+        <div class="mono text-[10px] text-gray-60 mt-1">/ month, all-in</div>
+      </div>
+      <div class="p-5 md:border-r border-ibm-200 bg-emerald-50">
+        <div class="num-badge text-emerald-700">NET SAVINGS / MONTH</div>
+        <div class="serif text-3xl mt-1 text-emerald-700">$<span id="smbSaved">0</span></div>
+        <div class="mono text-[10px] text-gray-60 mt-1">across 3 workflows</div>
+      </div>
+      <div class="p-5">
+        <div class="num-badge">REAL-WORLD TRANSLATION</div>
+        <div class="serif text-base mt-1 leading-snug">
+          ≈ one part-time hire&apos;s salary, freed up to do <em>actual</em> growth work.
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     ROI / SAVINGS SECTION
+============================================================ -->
+<section id="savings" class="bg-ibm-900 text-white relative overflow-hidden">
+  <div class="absolute inset-0 hatch-dark opacity-60 pointer-events-none"></div>
+  <div class="max-w-[1400px] mx-auto px-4 py-16 md:py-20 relative">
+    <div class="num-badge text-ibm-300 mb-3">PART 03 · ROI MODEL</div>
+    <h2 class="serif text-3xl md:text-5xl font-light leading-tight max-w-3xl mb-12">
+      What it costs when humans do this work, and what it costs when the agents do.
+    </h2>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-px bg-white/10">
+      <div class="bg-ibm-800 p-6">
+        <div class="mono text-xs text-ibm-300 mb-2">MANUAL · MONTHLY</div>
+        <div class="serif text-5xl font-light">$<span id="totalManual">0</span></div>
+        <div class="text-sm text-ibm-200 mt-3">Total fully-loaded cost of an info-worker team performing all 13 workflows below at typical US compensation rates.</div>
+      </div>
+      <div class="bg-ibm-700 p-6">
+        <div class="mono text-xs text-ibm-200 mb-2">AGENT FLEET · MONTHLY</div>
+        <div class="serif text-5xl font-light">$<span id="totalAgent">0</span></div>
+        <div class="text-sm text-ibm-100 mt-3">All-in cost: model inference, orchestration, observability, and human review for the same workload.</div>
+      </div>
+      <div class="bg-emerald-700 p-6">
+        <div class="mono text-xs text-emerald-200 mb-2">SAVINGS · MONTHLY</div>
+        <div class="serif text-5xl font-light">$<span id="totalSavings">0</span></div>
+        <div class="text-sm text-emerald-100 mt-3">Annualized: <span class="font-semibold">$<span id="totalAnnual">0</span></span>. Excludes second-order gains (speed, throughput, error reduction).</div>
+      </div>
+    </div>
+
+    <!-- Per-capability table -->
+    <div class="mt-10 bg-white text-gray-90">
+      <div class="grid grid-cols-12 mono text-[11px] tracking-widest text-gray-60 border-b border-gray-20 px-5 py-3">
+        <div class="col-span-4">CAPABILITY</div>
+        <div class="col-span-3">MANUAL HRS / MO</div>
+        <div class="col-span-2 text-right">MANUAL $</div>
+        <div class="col-span-2 text-right">AGENT $</div>
+        <div class="col-span-1 text-right">DELTA</div>
+      </div>
+      <div id="savingsTable"></div>
+    </div>
+
+    <p class="mono text-[11px] text-ibm-300 mt-6 max-w-3xl">
+      ASSUMPTIONS · Fully-loaded info-worker cost $85/hr (salary + benefits + overhead). Agent cost includes
+      Claude / GPT inference, vector storage, orchestration platform, and 8% human-in-loop review.
+      Figures are illustrative for simulation purposes.
+    </p>
+  </div>
+</section>
+
+<!-- ============================================================
+     AGENT FLEET STATUS (decorative live console)
+============================================================ -->
+<section id="fleet" class="max-w-[1400px] mx-auto px-4 py-16">
+  <div class="num-badge mb-3">PART 04 · LIVE FLEET</div>
+  <h2 class="serif text-3xl md:text-5xl font-light leading-tight max-w-3xl mb-10">
+    A glimpse at the operations console your team would actually run.
+  </h2>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Console -->
+    <div class="lg:col-span-2 bg-gray-100 text-emerald-300 mono text-[12px] p-5 leading-relaxed h-[420px] overflow-hidden relative">
+      <div class="flex items-center justify-between mb-3 text-gray-30">
+        <span>~/agents/orchestrator $ tail -f run.log</span>
+        <span class="flex gap-1.5">
+          <span class="w-2 h-2 bg-red-400"></span>
+          <span class="w-2 h-2 bg-yellow-400"></span>
+          <span class="w-2 h-2 bg-emerald-400"></span>
+        </span>
+      </div>
+      <div id="consoleOut"></div>
+      <span class="cursor text-emerald-300"></span>
+    </div>
+
+    <!-- Heartbeat / activity bars -->
+    <div class="bg-white border border-gray-20 p-5">
+      <div class="mono text-[11px] tracking-widest text-gray-60 mb-4">FLEET LOAD · 60s WINDOW</div>
+      <div class="flex items-end gap-1 h-40">
+        <!-- generated bars -->
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 30%; animation-delay:.0s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 55%; animation-delay:.1s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 80%; animation-delay:.2s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 60%; animation-delay:.3s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 90%; animation-delay:.4s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 45%; animation-delay:.5s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 70%; animation-delay:.6s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 95%; animation-delay:.7s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 50%; animation-delay:.8s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 65%; animation-delay:.9s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 85%; animation-delay:1.0s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 35%; animation-delay:1.1s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 75%; animation-delay:1.2s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 55%; animation-delay:1.3s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 90%; animation-delay:1.4s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 40%; animation-delay:1.5s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 70%; animation-delay:1.6s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 80%; animation-delay:1.7s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 50%; animation-delay:1.8s"></div>
+        <div class="bar-anim bg-ibm-500 w-2" style="height: 95%; animation-delay:1.9s"></div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 mt-6 mono text-[11px]">
+        <div class="border-l-2 border-ibm-500 pl-3">
+          <div class="text-gray-60">P50 LATENCY</div>
+          <div class="text-gray-100 text-base">412 ms</div>
+        </div>
+        <div class="border-l-2 border-ibm-500 pl-3">
+          <div class="text-gray-60">P99 LATENCY</div>
+          <div class="text-gray-100 text-base">2.10 s</div>
+        </div>
+        <div class="border-l-2 border-emerald-500 pl-3">
+          <div class="text-gray-60">SUCCESS RATE</div>
+          <div class="text-gray-100 text-base">99.41%</div>
+        </div>
+        <div class="border-l-2 border-yellow-500 pl-3">
+          <div class="text-gray-60">HUMAN ESCALATIONS</div>
+          <div class="text-gray-100 text-base">0.59%</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     FOOTER
+============================================================ -->
+<footer class="bg-gray-100 text-gray-30 mt-0">
+  <div class="max-w-[1400px] mx-auto px-4 py-10 grid grid-cols-1 md:grid-cols-3 gap-8">
+    <div>
+      <div class="serif text-xl text-white mb-2">Agent Operations Console</div>
+      <p class="text-sm leading-relaxed">A simulation environment for inspecting how AI agents
+        execute the daily workflows of an enterprise information-worker team.</p>
+    </div>
+    <div class="mono text-xs leading-7">
+      <div class="text-white tracking-widest mb-2">CAPABILITIES</div>
+      Tools · Skills · Memory · Context · MCP · Cron · Delegation<br/>
+      Code Exec · Browser · Hooks · Batch · RL · Routing
+    </div>
+    <div class="mono text-xs leading-7">
+      <div class="text-white tracking-widest mb-2">DISCLOSURE</div>
+      All metrics, logs, and savings figures shown in this interface
+      are simulated for demonstration. Product names referenced
+      are trademarks of their respective owners.
+    </div>
+  </div>
+  <div class="border-t border-gray-90 px-4 py-3 mono text-[10px] tracking-widest flex flex-wrap justify-between max-w-[1400px] mx-auto">
+    <span>© 2026 · ENTERPRISE AGENT OPS · SIMULATION BUILD 4.7.2</span>
+    <span>NOT AFFILIATED WITH IBM CORP. · STYLE-INSPIRED INTERFACE</span>
+  </div>
+</footer>
+
+<!-- ============================================================
+     MODAL ROOT
+============================================================ -->
+<div id="modalRoot" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+  <div class="bg-white max-w-3xl w-full max-h-[90vh] overflow-y-auto border-t-4 border-ibm-500">
+    <div class="flex items-start justify-between p-6 border-b border-gray-20">
+      <div>
+        <div id="modalKicker" class="num-badge mb-1">CAPABILITY · 01 / 13</div>
+        <h3 id="modalTitle" class="serif text-2xl font-medium">Title</h3>
+      </div>
+      <button onclick="closeModal()" class="text-gray-60 hover:text-ibm-700 mono text-sm">CLOSE ✕</button>
+    </div>
+    <div id="modalBody" class="p-6 leading-relaxed text-gray-80"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     SCRIPT - DATA + RENDER + SIMULATIONS
+============================================================ -->
+<script>
+/* ---------- Live clock ---------- */
+function tickClock(){
+  const d = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  document.getElementById('liveClock').textContent =
+    `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} UTC`;
+}
+setInterval(tickClock, 1000); tickClock();
+
+/* ---------- Animated headline counters ---------- */
+function animateCounter(id, target, duration=1500, format=(n)=>n.toLocaleString()){
+  const el = document.getElementById(id);
+  if(!el) return;
+  const start = performance.now();
+  const from = 0;
+  function frame(t){
+    const p = Math.min(1, (t - start)/duration);
+    const eased = 1 - Math.pow(1-p, 3);
+    const v = Math.floor(from + (target - from)*eased);
+    el.textContent = format(v);
+    if(p < 1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+animateCounter('m_agents', 142);
+animateCounter('m_tasks', 28431);
+animateCounter('m_hours', 9712);
+animateCounter('m_dollars', 912440);
+
+/* ============================================================
+   ICONS · AGENTS · RUN_STEPS
+   Per-capability icons, agent identities, and live-execution scripts
+   ============================================================ */
+const ICONS = {
+  tools:      `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 4l4 4-3 3-1-1-2 2 1 1-7 7-3-3 7-7 1 1 2-2-1-1z"/><path d="M11 18l-7 7a2 2 0 102.8 2.8l7-7"/></svg>`,
+  skills:     `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4l11 6v12l-11 6-11-6V10z"/><path d="M5 10l11 6 11-6M16 16v12"/></svg>`,
+  memory:     `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="9" width="20" height="14"/><path d="M6 14h20M6 18h20M11 9v14M16 9v14M21 9v14"/></svg>`,
+  context:    `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4h11l5 5v19H9z"/><path d="M20 4v5h5"/><path d="M13 16h11M13 20h9M13 24h11"/></svg>`,
+  mcp:        `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="16" r="3"/><circle cx="26" cy="7" r="3"/><circle cx="26" cy="25" r="3"/><circle cx="16" cy="16" r="3.5"/><path d="M9 16h3.5M19.5 16h3.5M18.5 14L23.5 9M18.5 18L23.5 23"/></svg>`,
+  cron:       `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="12"/><path d="M16 8v8l5 3"/></svg>`,
+  delegation: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><rect x="12" y="3" width="8" height="6"/><rect x="3" y="22" width="8" height="6"/><rect x="12" y="22" width="8" height="6"/><rect x="21" y="22" width="8" height="6"/><path d="M16 9v7M7 16v6M16 16v6M25 16v6M7 16h18"/></svg>`,
+  codeexec:   `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 8L3 16l8 8M21 8l8 8-8 8"/><path d="M19 5l-6 22"/></svg>`,
+  browser:    `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="6" width="24" height="20"/><path d="M4 12h24"/><circle cx="8" cy="9" r="1" fill="currentColor"/><circle cx="11" cy="9" r="1" fill="currentColor"/><circle cx="14" cy="9" r="1" fill="currentColor"/></svg>`,
+  hooks:      `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 3l-12 17h8l-2 9 12-17h-8z"/></svg>`,
+  batch:      `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4l12 5-12 5L4 9z"/><path d="M4 16l12 5 12-5"/><path d="M4 23l12 5 12-5"/></svg>`,
+  rl:         `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 24l8-8 6 6 10-12"/><path d="M21 10h7v7"/></svg>`,
+  routing:    `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16h6"/><path d="M10 16l8-8h10"/><path d="M10 16h18"/><path d="M10 16l8 8h10"/><circle cx="28" cy="8" r="2.5"/><circle cx="28" cy="16" r="2.5"/><circle cx="28" cy="24" r="2.5"/></svg>`,
+  // === Small Business Use Cases ===
+  'smb-email': `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="26" height="18"/><path d="M3 7l13 10L29 7"/></svg>`,
+  'smb-leads': `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="6"/><circle cx="16" cy="16" r="2" fill="currentColor"/><path d="M16 2v4M16 26v4M2 16h4M26 16h4"/></svg>`,
+  'smb-bills': `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 4h16v22l-3-2.5-3 2.5-3-2.5-3 2.5-3-2.5L8 26z"/><path d="M12 11h8M12 15h8M12 19h5"/></svg>`,
+};
+
+const AGENTS = {
+  tools:      { id:'AGENT-7842', role:'AP Automation Bot',     desc:'Accounts Payable Clerk' },
+  skills:     { id:'AGENT-2104', role:'Variance Reporter',     desc:'Financial Analyst' },
+  memory:     { id:'AGENT-3301', role:'Customer Continuity',   desc:'Support Lead' },
+  context:    { id:'AGENT-5021', role:'Contract Reviewer',     desc:'Legal Ops Specialist' },
+  mcp:        { id:'AGENT-9001', role:'Pipeline Forecaster',   desc:'Sales Operations' },
+  cron:       { id:'AGENT-1109', role:'Daily Digest Agent',    desc:'Revenue Operations' },
+  delegation: { id:'AGENT-4521', role:'Research Orchestrator', desc:'Strategy Analyst' },
+  codeexec:   { id:'AGENT-2210', role:'Data Crunch Agent',     desc:'Data Analyst' },
+  browser:    { id:'AGENT-6612', role:'Web Recon Agent',       desc:'Procurement Specialist' },
+  hooks:      { id:'AGENT-8843', role:'Triage Bot',            desc:'IT Operations' },
+  batch:      { id:'AGENT-4470', role:'Bulk Processor',        desc:'Operations Analyst' },
+  rl:         { id:'AGENT-7720', role:'Policy Trainer',        desc:'Underwriting Engineer' },
+  routing:    { id:'AGENT-0001', role:'Inference Router',      desc:'Platform Engineer' },
+  // === Small Business agents ===
+  'smb-email': { id:'AGENT-MAIL-721', role:'Inbox Triage Bot', desc:'Marketing Agency Owner' },
+  'smb-leads': { id:'AGENT-LEAD-440', role:'Lead Score & Rank',desc:'B2B SaaS Founder' },
+  'smb-bills': { id:'AGENT-BILL-308', role:'Bill Audit Bot',   desc:'Restaurant Owner' },
+};
+
+const RUN_STEPS = {
+  tools: [
+    {label:'Inbox',      detail:'Reading email MSG-44120 from acme-billing@vendor.com', dur:600},
+    {label:'Read PDF',   detail:'Parsing receipt-441.pdf · 3 pages · 7 line items',     dur:900},
+    {label:'OCR',        detail:'Extracting amounts, dates, vendor reference number',    dur:1100},
+    {label:'Vendor DB',  detail:'Matched ACME OFFICE LLC → vendor-id 8821',              dur:700},
+    {label:'Validate',   detail:'PO-44219 found · amount within 2% tolerance',           dur:600},
+    {label:'Post to GL', detail:'Journal entry JE-7798 posted to account 6420',           dur:800},
+  ],
+  skills: [
+    {label:'Trigger',    detail:'Quarter-end signal received from finance-data hook',     dur:400},
+    {label:'Load Skill', detail:'Loading variance.skill v1.4.0 · playbook + templates',   dur:600},
+    {label:'Plan',       detail:'Outlining 4 sections: revenue, opex, EBITDA, FX impact', dur:700},
+    {label:'Compute',    detail:'Pulling actuals vs budget across 18 GL accounts',        dur:1200},
+    {label:'Format',     detail:'Rendering board-ready PowerPoint with house styling',    dur:900},
+    {label:'Deliver',    detail:'Posted to /Finance/Q3 · CC\'d CFO and audit committee',  dur:500},
+  ],
+  memory: [
+    {label:'User Msg',   detail:'Inbound: alice@acme.com — "the SSO thing again"',        dur:500},
+    {label:'Recall',     detail:'Vector search · top-5 memories from past 90 days',        dur:700},
+    {label:'Filter',     detail:'Filtered by account-id 9821 · 3 memories retained',       dur:500},
+    {label:'Inject',     detail:'Adding context: Plan=Pro, last-issue=SUP-3122 (closed)',  dur:400},
+    {label:'Respond',    detail:'Drafting reply with prior workaround · cc to L2 eng',     dur:1000},
+    {label:'Write-back', detail:'New memory: "asked about SSO sandbox flow on 2026-04"',   dur:500},
+  ],
+  context: [
+    {label:'Upload',     detail:'Receiving MSA-Acme-v3.pdf · 142 pages · 3.4 MB',          dur:500},
+    {label:'Chunk',      detail:'Segmenting by clause boundary · 218 chunks',              dur:700},
+    {label:'Embed',      detail:'Generating embeddings · 218 × 1536 vectors',              dur:1100},
+    {label:'Index',      detail:'Built per-session FAISS index · ready for query',         dur:600},
+    {label:'Query',      detail:'Searching: indemnification, liability cap, IP carve-out', dur:900},
+    {label:'Cite',       detail:'Returned 7 deviations from playbook · §12.3, §14.1, ...', dur:700},
+  ],
+  mcp: [
+    {label:'Agent',      detail:'Sales-ops agent invoked · weekly forecast workflow',      dur:500},
+    {label:'MCP Host',   detail:'Routing tool calls to 2 servers · auth verified',         dur:500},
+    {label:'Salesforce', detail:'GET /opportunities?stage=Negotiation · 142 records',      dur:1100},
+    {label:'Snowflake',  detail:'SELECT usage_score FROM acct_usage · 142 rows · 80ms',    dur:900},
+    {label:'Reasoning',  detail:'Joining usage signals to deal pipeline · scoring',         dur:1000},
+    {label:'Write-back', detail:'PATCH 142 opportunities · forecast_score updated',         dur:700},
+  ],
+  cron: [
+    {label:'Schedule',   detail:'Cron expression "0 6 * * 1-5" UTC · next: now',           dur:300},
+    {label:'Wake',       detail:'Spawning revops-digest agent · fresh context',            dur:400},
+    {label:'Pull Data',  detail:'Querying yesterday revenue: $284,021 across 14 SKUs',     dur:900},
+    {label:'Analyze',    detail:'vs forecast: +3.2% · vs trailing 7d avg: +1.8%',           dur:800},
+    {label:'Draft',      detail:'Writing exec summary in CFO\'s preferred 5-bullet format', dur:1000},
+    {label:'Post',       detail:'Slack #revenue · 06:00:14 · 18 readers in first 90s',      dur:600},
+  ],
+  delegation: [
+    {label:'Planner',    detail:'Brief received: scan 50 competitors for pricing changes',  dur:500},
+    {label:'Decompose',  detail:'Sliced into 50 leaf tasks · grouping by industry vertical', dur:700},
+    {label:'Worker 1',   detail:'Worker-A scanning 7 SaaS targets · running concurrently',   dur:1000},
+    {label:'Worker 2',   detail:'Worker-B scanning 7 hardware targets · concurrent',         dur:1100},
+    {label:'Worker 3',   detail:'Worker-C scanning 7 services targets · concurrent',         dur:900},
+    {label:'Reduce',     detail:'Merging 50 outputs · dedup · ranking · final deck rendered',dur:900},
+  ],
+  codeexec: [
+    {label:'Write Code', detail:'Drafting pandas script for Q3.xlsx pivot analysis',         dur:700},
+    {label:'Sandbox',    detail:'Spinning up E2B firecracker microVM · python 3.12',         dur:600},
+    {label:'Exec',       detail:'Running run.py · loaded 14 sheets · 18,422 rows',           dur:1200},
+    {label:'Capture',    detail:'stdout: 4 pivots created · pivots/region.csv written',      dur:500},
+    {label:'Render',     detail:'Generating matplotlib bar chart · /tmp/chart.png',          dur:800},
+    {label:'Iterate',    detail:'User feedback: add YoY column · re-run with diff',          dur:700},
+  ],
+  browser: [
+    {label:'Goal',       detail:'Goal: pull current pricing for 14 vendor SKUs',             dur:400},
+    {label:'Open',       detail:'Headless Chromium launched · stealth profile · cookies',    dur:600},
+    {label:'Navigate',   detail:'Logged into vendor-portal · navigated 14 product pages',    dur:1300},
+    {label:'Extract',    detail:'Vision model parsed price elements · 14/14 captured',       dur:1100},
+    {label:'Validate',   detail:'Cross-checked against cached snapshot · 3 price changes',   dur:600},
+    {label:'Write',      detail:'Updated comp-pricing.gsheet rows 12-25 · diffs flagged',    dur:600},
+  ],
+  hooks: [
+    {label:'Event',      detail:'Jira event: PROJ-3122 created · priority=null · type=Bug',  dur:400},
+    {label:'Webhook',    detail:'Hookdeck received POST · verified HMAC · queued',           dur:300},
+    {label:'Filter',     detail:'Match: project=PROJ AND priority IS NULL · agent assigned', dur:400},
+    {label:'Agent',      detail:'Triage agent classifying: severity=high, area=auth-service',dur:1000},
+    {label:'Action',     detail:'PATCH PROJ-3122 priority=P2 · assigned oncall · pinged',    dur:700},
+    {label:'Audit',      detail:'Logged to immutable audit trail · run-id 4xa9b2',           dur:400},
+  ],
+  batch: [
+    {label:'Submit',     detail:'Batch invoices-2026-04 · 5,000 items · model=claude-haiku', dur:500},
+    {label:'Queue',      detail:'Job accepted · provider queue depth: 1,221 ahead',          dur:600},
+    {label:'Workers',    detail:'128 parallel workers processing · 47 RPS sustained',        dur:1500},
+    {label:'Score',      detail:'Per-item validation: 4,916 OK · 74 flagged · 10 errored',   dur:900},
+    {label:'Aggregate',  detail:'Compiled manifest · staged 4,916 entries for AP review',    dur:600},
+    {label:'Report',     detail:'Email to controller · CSV attached · 50% cost vs realtime', dur:500},
+  ],
+  rl: [
+    {label:'Collect',    detail:'Sampling 12k underwriting decisions from past 18 months',   dur:900},
+    {label:'Reward',     detail:'Training reward model on senior-underwriter judgments',     dur:1100},
+    {label:'Rollouts',   detail:'Generating 50k policy quotes from base model · scoring',    dur:1300},
+    {label:'PPO Update', detail:'Step 18,420 · loss=0.0142 · entropy=0.31 · kl=0.018',       dur:1000},
+    {label:'Eval',       detail:'Held-out test: +14% guideline adherence · -22% deviations', dur:800},
+    {label:'Deploy',     detail:'Pushed to canary · 5% traffic · monitoring loss curve',     dur:600},
+  ],
+  routing: [
+    {label:'Request',    detail:'Inbound LLM call from agent-fleet · 1,420 tokens',          dur:300},
+    {label:'Fingerprint',detail:'Classified: short-form, low-complexity, non-sensitive',     dur:300},
+    {label:'Score',      detail:'Provider scores: llama-3-8b 0.92 · gpt-4o 0.88 · ...',      dur:500},
+    {label:'Route',      detail:'Selected: llama-3-8b on Together · est. cost $0.0002',      dur:300},
+    {label:'Execute',    detail:'Forwarded · response in 412ms · 89 tokens generated',       dur:700},
+    {label:'Log',        detail:'Saved 96% vs frontier baseline · audit logged',             dur:300},
+  ],
+  // === Small Business workflows ===
+  'smb-email': [
+    {label:'Fetch',     detail:'Pulling 187 unread emails · last 24h · 3 mailboxes',          dur:600},
+    {label:'Classify',  detail:'4 buckets: customer (12) · vendor (8) · sales (94) · other (73)', dur:900},
+    {label:'Score',     detail:'Urgency 0-10 · "URGENT - account locked" → 9.4 · top of pile',dur:800},
+    {label:'Draft',     detail:'Pre-writing 23 routine replies · vendor confirms, FAQ, scheduling', dur:1200},
+    {label:'Surface',   detail:'7 emails flagged for owner: customer escalations + decisions', dur:600},
+    {label:'Send',      detail:'23 drafts sent · 7 in /needs-you · 157 archived/unsubscribed', dur:500},
+  ],
+  'smb-leads': [
+    {label:'Import',    detail:'Reading conference-export.csv · 1,500 leads · raw',           dur:500},
+    {label:'Enrich',    detail:'Pulling firmographics: company size, industry, funding, hiring',dur:1100},
+    {label:'ICP Match', detail:'Scoring vs ideal customer profile · weights tuned to your TAM',dur:900},
+    {label:'Signals',   detail:'Checking LinkedIn / news / job postings for buy signals',     dur:1300},
+    {label:'Rank',      detail:'Composite score 0-100 · sorted desc · top-50 selected',       dur:600},
+    {label:'Export',    detail:'top-50.csv · with talking points and best-channel suggestion',dur:500},
+  ],
+  'smb-bills': [
+    {label:'Ingest',    detail:'Pulling 47 invoices from Gmail + Drive + QuickBooks',         dur:700},
+    {label:'Categorize',detail:'Sorting: utilities (8), suppliers (22), software (11), services (6)', dur:600},
+    {label:'Baseline',  detail:'Comparing each line item to 12-month rolling avg per vendor', dur:1100},
+    {label:'Anomalies', detail:'3 anomalies: power +28% · sysco +12% · linen new fuel surcharge',dur:900},
+    {label:'Detect',    detail:'2 duplicate charges ($4,260) · 1 unused subscription ($35/mo)',dur:700},
+    {label:'Report',    detail:'Audit dashboard ready · $847 in actionable savings flagged',  dur:500},
+  ],
+};
+
+/* ============================================================
+   BEFORE / AFTER  ·  reviewer-friendly artefact comparisons
+   ============================================================ */
+const BEFORE_AFTER = {
+  tools: {
+    label: 'Email + PDF Receipt → Posted Journal Entry',
+    before: `<div class="mono text-[11px] text-gray-70 leading-5">
+      <div class="border-b border-gray-20 pb-1.5 mb-1.5">
+        <div class="text-gray-50">From: acme-billing@vendor.com</div>
+        <div class="text-gray-50">To: ap-inbox@yourco.com</div>
+        <div class="text-gray-50">Subject: Invoice 4421-A · Net 30</div>
+        <div class="text-gray-50">Attach: receipt-441.pdf (3 pages, 240 KB)</div>
+      </div>
+      <div>Hi Sarah, attached is this month's office furniture invoice. Net 30 from issue date. Wire details on page 3.</div>
+      <div class="bg-gray-10 mt-2 p-2 border border-gray-20 text-[10px]">
+        <div class="text-gray-50 mb-1">[ extracted from receipt-441.pdf ]</div>
+        QTY  ITEM            UNIT     AMOUNT<br>
+        2    Office Chair    $430.00  $860.00<br>
+        5    Desk Riser      $ 45.20  $226.00<br>
+        1    File Cabinet    $198.40  $198.40<br>
+        ─────────────────────────────<br>
+        SUBTOTAL                      $1,284.40
+      </div>
+      <div class="text-red-600 text-[10px] mt-2">› unstructured · clerk must classify, validate, encode</div>
+    </div>`,
+    after: `<table class="mono text-[11px] w-full border-collapse">
+      <tbody>
+        <tr><td class="p-1.5 border border-gray-20 text-gray-60 w-28">Journal #</td><td class="p-1.5 border border-gray-20 font-semibold">JE-7798</td></tr>
+        <tr><td class="p-1.5 border border-gray-20 text-gray-60">Posted</td><td class="p-1.5 border border-gray-20">2026-04-15 09:14:22 UTC</td></tr>
+        <tr><td class="p-1.5 border border-gray-20 text-gray-60">Vendor</td><td class="p-1.5 border border-gray-20">8821 · ACME OFFICE LLC</td></tr>
+        <tr><td class="p-1.5 border border-gray-20 text-gray-60">DR Account</td><td class="p-1.5 border border-gray-20">6420 · Office Furniture &amp; Fixtures</td></tr>
+        <tr><td class="p-1.5 border border-gray-20 text-gray-60">CR Account</td><td class="p-1.5 border border-gray-20">2010 · Accounts Payable</td></tr>
+        <tr><td class="p-1.5 border border-gray-20 text-gray-60">Amount</td><td class="p-1.5 border border-gray-20 text-emerald-700 font-semibold">$1,284.40 USD</td></tr>
+        <tr><td class="p-1.5 border border-gray-20 text-gray-60">PO Match</td><td class="p-1.5 border border-gray-20"><span class="text-emerald-700">✓</span> PO-44219 · within 2% tolerance</td></tr>
+        <tr><td class="p-1.5 border border-gray-20 text-gray-60">Status</td><td class="p-1.5 border border-gray-20"><span class="text-emerald-700 font-semibold">POSTED</span> · queued for next pay run</td></tr>
+      </tbody></table>`,
+  },
+
+  skills: {
+    label: 'Raw GL Numbers → Board-Ready Variance Commentary',
+    before: `<div class="mono text-[11px] text-gray-70 leading-5">
+      <div class="text-gray-50 mb-1">› SELECT * FROM finance.actual_vs_budget WHERE qtr='Q3-2026'</div>
+      <table class="text-[10px] border border-gray-20 w-full">
+        <tr class="bg-gray-10"><th class="border p-1 text-left">Account</th><th class="border p-1 text-right">Actual</th><th class="border p-1 text-right">Budget</th><th class="border p-1 text-right">Var</th></tr>
+        <tr><td class="border p-1">4010 Revenue</td><td class="border p-1 text-right">12,431,200</td><td class="border p-1 text-right">12,000,000</td><td class="border p-1 text-right">+431,200</td></tr>
+        <tr><td class="border p-1">5010 COGS</td><td class="border p-1 text-right">3,841,500</td><td class="border p-1 text-right">3,600,000</td><td class="border p-1 text-right">+241,500</td></tr>
+        <tr><td class="border p-1">6020 Marketing</td><td class="border p-1 text-right">1,420,800</td><td class="border p-1 text-right">1,800,000</td><td class="border p-1 text-right">−379,200</td></tr>
+        <tr><td class="border p-1">6010 Sales</td><td class="border p-1 text-right">2,108,300</td><td class="border p-1 text-right">2,000,000</td><td class="border p-1 text-right">+108,300</td></tr>
+        <tr><td class="border p-1">7010 G&amp;A</td><td class="border p-1 text-right">980,400</td><td class="border p-1 text-right">950,000</td><td class="border p-1 text-right">+30,400</td></tr>
+      </table>
+      <div class="text-red-600 text-[10px] mt-1">› integers · no narrative · 6 hours of analyst typing follows</div>
+    </div>`,
+    after: `<div class="text-[11px] leading-5">
+      <div class="serif text-base font-semibold text-ibm-700 mb-0.5">Q3 2026 · Variance Commentary</div>
+      <div class="text-gray-50 mono text-[10px] mb-2">prepared by AGENT-2104 · variance.skill v1.4.0 · house-style template</div>
+      <div class="font-semibold mt-1">Revenue · ▲ +3.6% vs budget</div>
+      <p class="text-gray-70">Outperformed plan by $431k driven by enterprise upsell (+$512k), partially offset by SMB churn (−$81k). YoY: +14.2%, ahead of public guidance of +12%.</p>
+      <div class="font-semibold mt-2 text-amber-700">COGS · ▼ +6.7% over budget</div>
+      <p class="text-gray-70">Cloud infrastructure ran $241k hot due to unmanaged GPU spend in R&amp;D. Recommend revisiting FinOps alerts in Q4. Gross-margin compression of 80bp was absorbed within plan envelope.</p>
+      <div class="font-semibold mt-2 text-emerald-700">Marketing · ✓ −21% under budget</div>
+      <p class="text-gray-70">Conscious pullback on top-of-funnel after 1H pipeline overhang. $379k savings flow through to operating leverage. Reactivate in Q4 if demo-request volume softens.</p>
+      <div class="text-ibm-700 mt-2 mono text-[10px]">› auto-formatted to CFO's preferred 3-account narrative · ready for Tuesday board read-out</div>
+    </div>`,
+  },
+
+  memory: {
+    label: 'Cold Reply (No Memory) → Contextualized Reply',
+    before: `<div class="text-[11px] leading-5 mono">
+      <div class="text-gray-50 text-[10px] mb-1">// stateless agent · no recall</div>
+      <div class="bg-gray-10 p-2 border-l-2 border-gray-30">
+        <div class="text-gray-50">User:</div>
+        "the SSO thing again"
+      </div>
+      <div class="bg-red-50 p-2 border-l-2 border-red-400 mt-1.5">
+        <div class="text-red-700 text-[10px]">Agent (cold):</div>
+        Hi! I'd be happy to help. To get started, could you share:<br>
+        • Your account email<br>
+        • Which SSO provider you use<br>
+        • The exact error you're seeing<br>
+        • Any prior ticket references
+      </div>
+      <div class="text-red-600 text-[10px] mt-1">› user must repeat everything · 4 round-trips before resolution</div>
+    </div>`,
+    after: `<div class="text-[11px] leading-5 mono">
+      <div class="text-gray-50 text-[10px] mb-1">// memory-augmented · 3 memories retrieved (top-k=5)</div>
+      <div class="bg-gray-10 p-2 border-l-2 border-gray-30">
+        <div class="text-gray-50">User (alice@acme.com):</div>
+        "the SSO thing again"
+      </div>
+      <div class="bg-ibm-50 p-2 border-l-2 border-ibm-500 mt-1.5">
+        <div class="text-ibm-700 text-[10px]">› RECALLED CONTEXT</div>
+        Plan: <strong>Pro</strong> · 47 seats · billing day 14<br>
+        Last ticket: <strong>SUP-3122</strong> (closed) · "SSO sandbox flow"<br>
+        On-file workaround: disable SSO during invite, then re-enable
+      </div>
+      <div class="bg-emerald-50 p-2 border-l-2 border-emerald-500 mt-1.5">
+        <div class="text-emerald-700 text-[10px]">Agent (warm):</div>
+        Hi Alice — looks like the SSO sandbox flow again. We had it working last time by disabling SSO during the invite step. Want me to walk through that, or has something changed since SUP-3122?
+      </div>
+      <div class="text-emerald-700 text-[10px] mt-1">› zero questions repeated · resolution in 1 round-trip</div>
+    </div>`,
+  },
+
+  context: {
+    label: 'Vendor MSA Draft → Agent Redline w/ Playbook Annotations',
+    before: `<div class="redline mono text-[11px] text-gray-90 leading-relaxed">
+      <div class="text-gray-50 mb-1">§ 12.3 LIMITATION OF LIABILITY</div>
+      <p class="mb-2">The aggregate liability of either party arising out of or related to this Agreement shall not exceed <strong>two times (2×)</strong> the fees paid or payable by Customer in the twelve (12) months preceding the event giving rise to the claim.</p>
+      <div class="text-gray-50 mt-3 mb-1">§ 14 INDEMNIFICATION</div>
+      <p class="mb-2">Each party shall defend and indemnify the other against third-party claims arising from its breach of this Agreement, subject to the limitations set forth in § 12.3 above.</p>
+      <div class="text-gray-50 mt-3 mb-1">§ 9.2 DATA PROCESSING</div>
+      <p>Customer hereby grants Vendor a perpetual, irrevocable, royalty-free license to use Customer Data for product improvement and analytics purposes.</p>
+    </div>`,
+    after: `<div class="redline mono text-[11px] text-gray-90 leading-relaxed">
+      <div class="text-gray-50 mb-1">§ 12.3 LIMITATION OF LIABILITY</div>
+      <p class="mb-1">The aggregate liability of either party arising out of or related to this Agreement shall not exceed <del>two times (2×)</del><ins>one times (1×)</ins> the fees paid or payable by Customer in the twelve (12) months preceding the event giving rise to the claim.</p>
+      <div class="annotation-add text-[10px] italic mt-1 mb-3 pl-2 border-l-2">› Cap reduced to 1× per playbook §4.2 — standard for deals under $500k ARR</div>
+      <div class="text-gray-50 mb-1">§ 14 INDEMNIFICATION</div>
+      <p class="mb-1">Each party shall defend and indemnify the other against third-party claims arising from its breach of this Agreement, subject to the limitations set forth in § 12.3 above. <ins>Notwithstanding the foregoing, the limitations in § 12.3 shall not apply to indemnification obligations arising from third-party intellectual property infringement claims (the "IP Super-Cap").</ins></p>
+      <div class="annotation-add text-[10px] italic mt-1 mb-3 pl-2 border-l-2">› Added IP super-cap exclusion — required by playbook §7 for any deal where customer hosts our IP</div>
+      <div class="text-gray-50 mb-1">§ 9.2 DATA PROCESSING</div>
+      <p class="mb-1">Customer hereby grants Vendor a <del>perpetual, irrevocable, royalty-free</del><ins>limited, revocable, royalty-free, non-exclusive</ins> license to use <del>Customer Data</del><ins>de-identified, aggregated Customer Data</ins> for product improvement and analytics purposes<ins>, subject to Customer's prior written consent and a 30-day revocation right</ins>.</p>
+      <div class="annotation-warn text-[10px] italic mt-1 pl-2 border-l-2">⚠ MUST FIX · perpetual + identifiable data violates DPA — playbook §11 hard-no</div>
+    </div>`,
+  },
+
+  mcp: {
+    label: 'Two Disconnected Systems → Joined Forecast in CRM',
+    before: `<div class="mono text-[11px] leading-5">
+      <div class="text-gray-50 mb-1">› salesforce.opportunities · 3 of 142 records</div>
+      <table class="border border-gray-20 text-[10px] w-full mb-3">
+        <tr class="bg-gray-10"><th class="border p-1 text-left">opp</th><th class="border p-1">stage</th><th class="border p-1 text-right">amount</th></tr>
+        <tr><td class="border p-1">OPP-9821</td><td class="border p-1">Negotiate</td><td class="border p-1 text-right">$84k</td></tr>
+        <tr><td class="border p-1">OPP-9822</td><td class="border p-1">Negotiate</td><td class="border p-1 text-right">$120k</td></tr>
+        <tr><td class="border p-1">OPP-9823</td><td class="border p-1">Negotiate</td><td class="border p-1 text-right">$45k</td></tr>
+      </table>
+      <div class="text-gray-50 mb-1">› snowflake.acct_usage · 3 of 142 rows</div>
+      <table class="border border-gray-20 text-[10px] w-full">
+        <tr class="bg-gray-10"><th class="border p-1 text-left">account</th><th class="border p-1 text-right">usage_score</th></tr>
+        <tr><td class="border p-1">9821</td><td class="border p-1 text-right">0.92</td></tr>
+        <tr><td class="border p-1">9822</td><td class="border p-1 text-right">0.34</td></tr>
+        <tr><td class="border p-1">9823</td><td class="border p-1 text-right">0.78</td></tr>
+      </table>
+      <div class="text-red-600 text-[10px] mt-1">› two systems, no join · forecast lives in someone's spreadsheet</div>
+    </div>`,
+    after: `<div class="mono text-[11px] leading-5">
+      <div class="text-gray-50 mb-1">› salesforce.opportunities · enriched + scored (write-back)</div>
+      <table class="border border-gray-20 text-[10px] w-full">
+        <tr class="bg-ibm-50 text-ibm-700">
+          <th class="border p-1 text-left">opp</th><th class="border p-1 text-right">amount</th><th class="border p-1 text-right">usage</th><th class="border p-1 text-right">forecast</th><th class="border p-1">tier</th>
+        </tr>
+        <tr><td class="border p-1">OPP-9821</td><td class="border p-1 text-right">$84k</td><td class="border p-1 text-right">0.92</td><td class="border p-1 text-right text-emerald-700 font-semibold">$78k</td><td class="border p-1 text-emerald-700">Commit</td></tr>
+        <tr><td class="border p-1">OPP-9822</td><td class="border p-1 text-right">$120k</td><td class="border p-1 text-right">0.34</td><td class="border p-1 text-right text-amber-700 font-semibold">$32k</td><td class="border p-1 text-amber-700">Best-case</td></tr>
+        <tr><td class="border p-1">OPP-9823</td><td class="border p-1 text-right">$45k</td><td class="border p-1 text-right">0.78</td><td class="border p-1 text-right text-emerald-700 font-semibold">$38k</td><td class="border p-1 text-emerald-700">Commit</td></tr>
+      </table>
+      <div class="text-emerald-700 text-[10px] mt-1">› 142 opps · forecast_score written back to SF · CRO confidence ↑</div>
+    </div>`,
+  },
+
+  cron: {
+    label: 'Raw Revenue Query → Slack Exec Digest',
+    before: `<div class="mono text-[11px] leading-5">
+      <div class="text-gray-50 mb-1">› revenue.daily WHERE date='2026-04-28'</div>
+      <table class="border border-gray-20 text-[10px] w-full">
+        <tr class="bg-gray-10"><th class="border p-1 text-left">date</th><th class="border p-1 text-left">sku</th><th class="border p-1 text-right">gross_rev</th></tr>
+        <tr><td class="border p-1">2026-04-28</td><td class="border p-1">PRO-MO</td><td class="border p-1 text-right">42,144.20</td></tr>
+        <tr><td class="border p-1">2026-04-28</td><td class="border p-1">PRO-AN</td><td class="border p-1 text-right">88,201.80</td></tr>
+        <tr><td class="border p-1">2026-04-28</td><td class="border p-1">ENT-01</td><td class="border p-1 text-right">114,221.00</td></tr>
+        <tr><td class="border p-1">2026-04-28</td><td class="border p-1">ENT-02</td><td class="border p-1 text-right">39,455.00</td></tr>
+        <tr class="text-gray-50"><td colspan="3" class="border p-1 italic">+ 10 more rows</td></tr>
+      </table>
+      <div class="text-red-600 text-[10px] mt-1">› 14 SKUs of integers · no analyst awake at 06:00 to write commentary</div>
+    </div>`,
+    after: `<div class="text-[11px] leading-5">
+      <div class="bg-gray-100 text-white px-2 py-1.5 mono text-[10px] flex items-center gap-2 mb-2">
+        <span class="text-amber-300">#revenue</span>
+        <span class="text-gray-30">· today at 06:00</span>
+      </div>
+      <div class="bg-white border border-gray-20 p-3">
+        <div class="font-semibold mb-1.5">Daily P&amp;L Digest · Mon Apr 28</div>
+        <div class="mb-1">📈 <strong>Gross revenue:</strong> $284,021 <span class="text-emerald-700">(+3.2% vs forecast, +1.8% vs 7d avg)</span></div>
+        <div class="mb-1">💼 <strong>Top contributor:</strong> ENT-01 at $114k (+12% DoD)</div>
+        <div class="mb-1">⚠️ <strong>Watch:</strong> PRO-MO trended down third day running (−8% vs avg)</div>
+        <div class="mb-1">🎯 <strong>MTD:</strong> $7.2M · 89% of plan with 2 days remaining</div>
+        <div class="text-gray-50 text-[10px] mt-2 mono">— posted by @revops-digest at 06:00 · 18 readers in first 90s</div>
+      </div>
+    </div>`,
+  },
+
+  delegation: {
+    label: 'One-Line Brief → Synthesized Intel from 50 Sub-Agents',
+    before: `<div class="text-[11px] leading-5">
+      <div class="bg-gray-10 p-3 border-l-4 border-gray-50 mono">
+        <div class="text-gray-50 text-[10px] mb-1">FROM: head-of-strategy@yourco.com</div>
+        <div class="text-gray-50 text-[10px] mb-2">SUBJ: comp scan</div>
+        "Hey — board meeting Friday. Need a competitive scan of the top 50 players in our space. Pricing, positioning, what's new since Q1. Standard format. Thanks!"
+      </div>
+      <div class="text-red-600 text-[10px] mt-1 mono">› 50 companies × 4 dimensions = 200 research tasks · 2 days of analyst time</div>
+    </div>`,
+    after: `<div class="text-[11px] leading-5">
+      <div class="serif text-base font-semibold text-ibm-700 mb-0.5">Competitive Landscape · Q2 2026</div>
+      <div class="text-gray-50 mono text-[10px] mb-3">8 sub-agents · 50 targets · synthesized in 7 min · CSV + deck attached</div>
+      <div class="grid grid-cols-3 gap-2 mb-3">
+        <div class="bg-ibm-50 p-2"><div class="text-ibm-700 font-semibold text-base">14</div><div class="text-[9px] text-gray-60 mono">RAISED PRICES</div></div>
+        <div class="bg-ibm-50 p-2"><div class="text-ibm-700 font-semibold text-base">6</div><div class="text-[9px] text-gray-60 mono">REPOSITIONED</div></div>
+        <div class="bg-amber-50 p-2"><div class="text-amber-700 font-semibold text-base">3</div><div class="text-[9px] text-gray-60 mono">M&amp;A ACTIVITY</div></div>
+      </div>
+      <div class="font-semibold">Headline finding</div>
+      <p class="text-gray-70 mb-2">Median list price up 8.4% across the cohort. Three of the top five repositioned around AI-native messaging in March. Two competitors (CompA, CompB) now offer "agent-included" tiers that map directly to your enterprise SKU.</p>
+      <div class="font-semibold">Recommended actions</div>
+      <ul class="text-gray-70 list-disc ml-4">
+        <li>Re-baseline our enterprise list price by May 30</li>
+        <li>Launch competitive battlecard for CompA / CompB by next sales kickoff</li>
+        <li>Tag 14 named accounts where CompA's new tier overlaps our pipeline</li>
+      </ul>
+    </div>`,
+  },
+
+  codeexec: {
+    label: 'Raw 18,422-Row Spreadsheet → Pivot Table + Chart',
+    before: `<div class="mono text-[11px] leading-5">
+      <div class="text-gray-50 mb-1">› Q3-finance.xlsx · sheet "raw" · 18,422 rows × 12 cols</div>
+      <table class="border border-gray-20 text-[10px] w-full">
+        <tr class="bg-gray-10"><th class="border p-1 text-left">date</th><th class="border p-1">region</th><th class="border p-1">sku</th><th class="border p-1 text-right">qty</th><th class="border p-1 text-right">amount</th></tr>
+        <tr><td class="border p-1">2026-07-01</td><td class="border p-1">NA</td><td class="border p-1">PRO-AN</td><td class="border p-1 text-right">14</td><td class="border p-1 text-right">9,800</td></tr>
+        <tr><td class="border p-1">2026-07-01</td><td class="border p-1">EMEA</td><td class="border p-1">ENT-02</td><td class="border p-1 text-right">3</td><td class="border p-1 text-right">12,400</td></tr>
+        <tr><td class="border p-1">2026-07-02</td><td class="border p-1">APAC</td><td class="border p-1">PRO-MO</td><td class="border p-1 text-right">28</td><td class="border p-1 text-right">8,400</td></tr>
+        <tr class="text-gray-50"><td colspan="5" class="border p-1 italic">+ 18,419 more rows · unaggregated · noisy</td></tr>
+      </table>
+      <div class="text-red-600 text-[10px] mt-1">› analyst still has to write the pandas code</div>
+    </div>`,
+    after: `<div class="text-[11px] leading-5">
+      <div class="text-gray-50 mono text-[10px] mb-2">› pandas pivot · region × month · output: pivots/region.csv + chart.png · 1.4s</div>
+      <table class="mono text-[10px] border border-gray-20 w-full mb-2">
+        <tr class="bg-ibm-50 text-ibm-700"><th class="border p-1 text-left">REGION</th><th class="border p-1 text-right">JUL</th><th class="border p-1 text-right">AUG</th><th class="border p-1 text-right">SEP</th><th class="border p-1 text-right">Q3</th><th class="border p-1 text-right">YoY</th></tr>
+        <tr><td class="border p-1">NA</td><td class="border p-1 text-right">$1.34M</td><td class="border p-1 text-right">$1.42M</td><td class="border p-1 text-right">$1.44M</td><td class="border p-1 text-right font-semibold">$4.20M</td><td class="border p-1 text-right text-emerald-700">+8.1%</td></tr>
+        <tr><td class="border p-1">EMEA</td><td class="border p-1 text-right">$0.91M</td><td class="border p-1 text-right">$0.98M</td><td class="border p-1 text-right">$1.01M</td><td class="border p-1 text-right font-semibold">$2.90M</td><td class="border p-1 text-right text-red-600">−3.2%</td></tr>
+        <tr><td class="border p-1">APAC</td><td class="border p-1 text-right">$0.49M</td><td class="border p-1 text-right">$0.55M</td><td class="border p-1 text-right">$0.56M</td><td class="border p-1 text-right font-semibold">$1.60M</td><td class="border p-1 text-right text-emerald-700">+22%</td></tr>
+      </table>
+      <svg viewBox="0 0 280 60" class="w-full">
+        <g font-family="IBM Plex Mono" font-size="7" fill="#6f6f6f">
+          <text x="22" y="58">JUL</text><text x="120" y="58">AUG</text><text x="220" y="58">SEP</text>
+        </g>
+        <rect x="10" y="20" width="20" height="30" fill="#0f62fe"/>
+        <rect x="32" y="32" width="20" height="18" fill="#78a9ff"/>
+        <rect x="54" y="42" width="20" height="8"  fill="#a6c8ff"/>
+        <rect x="110" y="14" width="20" height="36" fill="#0f62fe"/>
+        <rect x="132" y="28" width="20" height="22" fill="#78a9ff"/>
+        <rect x="154" y="40" width="20" height="10" fill="#a6c8ff"/>
+        <rect x="210" y="12" width="20" height="38" fill="#0f62fe"/>
+        <rect x="232" y="26" width="20" height="24" fill="#78a9ff"/>
+        <rect x="254" y="40" width="14" height="10" fill="#a6c8ff"/>
+      </svg>
+      <div class="text-emerald-700 mono text-[10px]">› 18,422 rows → 9 cells in 1.4s · matched analyst output exactly</div>
+    </div>`,
+  },
+
+  browser: {
+    label: 'Vendor Web Page → Structured Spreadsheet Row',
+    before: `<div class="mono text-[11px] leading-5">
+      <div class="border border-gray-20">
+        <div class="bg-gray-10 border-b border-gray-20 px-2 py-1 flex items-center gap-1.5 text-[10px]">
+          <span class="w-1.5 h-1.5 bg-red-400 rounded-full"></span>
+          <span class="w-1.5 h-1.5 bg-amber-400 rounded-full"></span>
+          <span class="w-1.5 h-1.5 bg-emerald-400 rounded-full"></span>
+          <span class="text-gray-60 ml-1">vendor-portal.example.com/sku/CMP-4421-A</span>
+        </div>
+        <div class="p-2 text-[10px] bg-white">
+          <div class="text-base font-semibold">Component CMP-4421-A</div>
+          <div class="text-gray-50">SKU: CMP-4421-A &nbsp;|&nbsp; In Stock: 1,420 units</div>
+          <div class="my-1.5">
+            <span class="text-gray-50 line-through">$290.00</span>
+            <span class="text-2xl font-bold text-emerald-700 ml-2">$284.10</span>
+            <span class="text-gray-50 text-[9px] ml-1">/ unit · qty 100+</span>
+          </div>
+          <div class="text-gray-60">Lead time: 7 days · Min order: 100 · Wire transfer net-30</div>
+          <button class="bg-ibm-700 text-white px-2 py-0.5 mt-1 text-[10px]">Add to RFQ</button>
+        </div>
+      </div>
+      <div class="text-red-600 text-[10px] mt-1">› 14 such pages to visit · manual copy-paste · error-prone</div>
+    </div>`,
+    after: `<div class="text-[11px] leading-5">
+      <div class="text-gray-50 mono text-[10px] mb-1">› comp-pricing.gsheet · row 14 written</div>
+      <table class="mono text-[10px] border border-gray-20 w-full">
+        <tr class="bg-ibm-50 text-ibm-700">
+          <th class="border p-1">SKU</th><th class="border p-1">Vendor</th><th class="border p-1 text-right">Was</th><th class="border p-1 text-right">Now</th><th class="border p-1 text-right">Δ</th><th class="border p-1 text-right">Stock</th><th class="border p-1">Lead</th>
+        </tr>
+        <tr>
+          <td class="border p-1">CMP-4421-A</td>
+          <td class="border p-1">acme-portal</td>
+          <td class="border p-1 text-right text-gray-60">$290.00</td>
+          <td class="border p-1 text-right text-emerald-700 font-semibold">$284.10</td>
+          <td class="border p-1 text-right text-emerald-700">−2.0%</td>
+          <td class="border p-1 text-right">1,420</td>
+          <td class="border p-1">7d</td>
+        </tr>
+      </table>
+      <div class="text-emerald-700 mono text-[10px] mt-1">› 14 SKUs captured in 90s · 3 changes flagged for procurement review</div>
+    </div>`,
+  },
+
+  hooks: {
+    label: 'Vague Inbound Ticket → Triaged & Routed',
+    before: `<div class="mono text-[11px] leading-5">
+      <div class="bg-gray-10 border border-gray-20 p-2">
+        <div class="text-gray-50 text-[10px]">PROJ-3122 · created 2026-04-29 14:18</div>
+        <div class="font-semibold mt-1">login fails sometimes after sso change</div>
+        <div class="grid grid-cols-2 gap-1 mt-2 text-[10px]">
+          <div><span class="text-gray-50">Priority:</span> <span class="text-amber-700">— (unset)</span></div>
+          <div><span class="text-gray-50">Type:</span> Bug</div>
+          <div><span class="text-gray-50">Component:</span> <span class="text-amber-700">— (unset)</span></div>
+          <div><span class="text-gray-50">Assignee:</span> <span class="text-amber-700">— (unset)</span></div>
+        </div>
+        <div class="text-gray-70 text-[10px] mt-1">Reporter: customer · several enterprise users impacted · started this AM</div>
+      </div>
+      <div class="text-red-600 text-[10px] mt-1">› unrouted · could sit in queue for hours waiting on a human</div>
+    </div>`,
+    after: `<div class="mono text-[11px] leading-5">
+      <div class="bg-white border border-emerald-300 p-2">
+        <div class="text-gray-50 text-[10px]">PROJ-3122 · auto-triaged 14:18:07 by AGENT-8843</div>
+        <div class="font-semibold mt-1">login fails sometimes after sso change</div>
+        <div class="grid grid-cols-2 gap-1 mt-2 text-[10px]">
+          <div><span class="text-gray-50">Priority:</span> <span class="text-red-700 font-semibold">P2 · High</span></div>
+          <div><span class="text-gray-50">Type:</span> Bug</div>
+          <div><span class="text-gray-50">Component:</span> <span class="text-ibm-700">auth-service</span></div>
+          <div><span class="text-gray-50">Assignee:</span> <span class="text-ibm-700">@oncall-platform</span></div>
+        </div>
+        <div class="bg-ibm-50 p-1.5 mt-2 text-[10px]">
+          <div class="text-ibm-700">› AGENT REASONING</div>
+          "Multiple enterprise users · auth-service component · matches signature of past P1 SUP-3122 (Q1 SSO regression). Pinged @oncall, linked dupe candidate, set P2 pending repro."
+        </div>
+      </div>
+      <div class="text-emerald-700 text-[10px] mt-1">› triaged in 1.8s · oncall pinged · 23 min mean time-to-action</div>
+    </div>`,
+  },
+
+  batch: {
+    label: '5,000 Unprocessed Invoices → Batch Disposition Report',
+    before: `<div class="mono text-[11px] leading-5">
+      <div class="text-gray-50 mb-1">› inbox/invoices/2026-04 · 5,000 PDFs · awaiting AP</div>
+      <div class="bg-gray-10 border border-gray-20 p-2 text-[10px] grid grid-cols-2 gap-1">
+        <div>inv-44120.pdf · 412 KB · ?</div>
+        <div>inv-44121.pdf ·  89 KB · ?</div>
+        <div>inv-44122.pdf · 1.2 MB · ?</div>
+        <div>inv-44123.pdf · 304 KB · ?</div>
+        <div>inv-44124.pdf ·  88 KB · ?</div>
+        <div>inv-44125.pdf · 412 KB · ?</div>
+        <div class="col-span-2 text-gray-50 italic">+ 4,994 more files queued</div>
+      </div>
+      <div class="text-red-600 text-[10px] mt-1">› a clerk processes ~80/day · projected backlog: ~9 weeks</div>
+    </div>`,
+    after: `<div class="mono text-[11px] leading-5">
+      <div class="text-gray-50 mb-1">› batch invoices-2026-04 · complete in 04:21:08</div>
+      <table class="border border-gray-20 text-[10px] w-full">
+        <tr class="bg-ibm-50 text-ibm-700"><th class="border p-1 text-left">DISPOSITION</th><th class="border p-1 text-right">COUNT</th><th class="border p-1 text-right">VALUE</th></tr>
+        <tr><td class="border p-1 text-emerald-700">✓ Auto-posted to GL</td><td class="border p-1 text-right">4,916</td><td class="border p-1 text-right">$8,421,408</td></tr>
+        <tr><td class="border p-1 text-amber-700">⚠ Flagged for review</td><td class="border p-1 text-right">74</td><td class="border p-1 text-right">$214,890</td></tr>
+        <tr><td class="border p-1 text-red-700">✗ Errored / unparseable</td><td class="border p-1 text-right">10</td><td class="border p-1 text-right">$28,420</td></tr>
+        <tr class="bg-gray-10"><td class="border p-1 font-semibold">TOTAL</td><td class="border p-1 text-right font-semibold">5,000</td><td class="border p-1 text-right font-semibold">$8,664,718</td></tr>
+      </table>
+      <div class="text-emerald-700 text-[10px] mt-1">› 9 weeks of work in 4 hours · 50% inference cost vs realtime</div>
+    </div>`,
+  },
+
+  rl: {
+    label: 'Base Model Quote (Off-Policy) → Fine-Tuned House Quote',
+    before: `<div class="mono text-[11px] leading-5">
+      <div class="text-gray-50 mb-1">› base claude-haiku · no fine-tune</div>
+      <div class="bg-red-50 border-l-4 border-red-400 p-2">
+        <div class="font-semibold mb-1">Quote · APP-9012 · home insurance</div>
+        <div class="text-[10px]">Annual premium: <strong>$1,420</strong></div>
+        <div class="text-[10px]">Coverage: $400k dwelling, $200k personal property</div>
+        <div class="text-[10px]">Deductible: $500</div>
+        <div class="bg-white p-1.5 my-1 text-[10px] border border-red-200">
+          "We are pleased to offer competitive coverage for your beautiful home..."
+          <div class="text-red-700 italic mt-0.5">[← off-tone, generic, brand-incorrect]</div>
+        </div>
+        <div class="text-red-700 text-[10px]">⚠ deductible $500 violates §3.1 (≥ $1,000 required for built &lt; 1980)</div>
+        <div class="text-red-700 text-[10px]">⚠ no flood-zone disclosure (§7.4)</div>
+      </div>
+    </div>`,
+    after: `<div class="mono text-[11px] leading-5">
+      <div class="text-gray-50 mb-1">› yourco-underwriter v0.3 · PPO step 25,000</div>
+      <div class="bg-emerald-50 border-l-4 border-emerald-400 p-2">
+        <div class="font-semibold mb-1">Quote · APP-9012 · home insurance</div>
+        <div class="text-[10px]">Annual premium: <strong>$1,540</strong></div>
+        <div class="text-[10px]">Coverage: $400k dwelling, $200k personal property</div>
+        <div class="text-[10px]">Deductible: <span class="text-emerald-700 font-semibold">$1,000</span> <span class="text-gray-50">(adjusted per §3.1)</span></div>
+        <div class="bg-white p-1.5 my-1 text-[10px] border border-emerald-200">
+          "Quote APP-9012 issued effective 2026-05-15. Property age 1972 triggers §3.1 deductible floor. Mandatory flood-zone disclosure attached."
+        </div>
+        <div class="text-emerald-700 text-[10px]">✓ guideline adherence 100% · ✓ disclosures complete · ✓ tone matches house standard</div>
+        <div class="text-gray-50 text-[10px] mt-1">› held-out test: +14% adherence · −22% deviations vs base</div>
+      </div>
+    </div>`,
+  },
+
+  routing: {
+    label: 'All Calls → Frontier Model · vs · Routed by Fitness',
+    before: `<div class="mono text-[11px] leading-5">
+      <div class="text-gray-50 mb-1">› last 7 days · pre-router · all calls → claude-opus</div>
+      <table class="border border-gray-20 text-[10px] w-full">
+        <tr class="bg-gray-10"><th class="border p-1 text-left">REQUEST</th><th class="border p-1 text-right">VOLUME</th><th class="border p-1 text-right">COST</th></tr>
+        <tr><td class="border p-1">classify (~2 tok)</td><td class="border p-1 text-right">412,000</td><td class="border p-1 text-right">$5,820</td></tr>
+        <tr><td class="border p-1">summarize (~800 tok)</td><td class="border p-1 text-right">14,200</td><td class="border p-1 text-right">$2,140</td></tr>
+        <tr><td class="border p-1">deep reasoning (~8k)</td><td class="border p-1 text-right">1,820</td><td class="border p-1 text-right">$2,830</td></tr>
+        <tr><td class="border p-1">long-context (~1M)</td><td class="border p-1 text-right">42</td><td class="border p-1 text-right">$914</td></tr>
+        <tr class="bg-gray-10"><td class="border p-1 font-semibold">7-day total</td><td class="border p-1 text-right font-semibold">428,062</td><td class="border p-1 text-right font-semibold text-red-700">$11,704</td></tr>
+      </table>
+    </div>`,
+    after: `<div class="mono text-[11px] leading-5">
+      <div class="text-gray-50 mb-1">› same 7 days · post-router · request fingerprinting + scoring</div>
+      <table class="border border-gray-20 text-[10px] w-full">
+        <tr class="bg-ibm-50 text-ibm-700"><th class="border p-1 text-left">REQUEST</th><th class="border p-1 text-left">ROUTED TO</th><th class="border p-1 text-right">COST</th></tr>
+        <tr><td class="border p-1">classify (412k)</td><td class="border p-1">llama-3-8b · together</td><td class="border p-1 text-right text-emerald-700">$82</td></tr>
+        <tr><td class="border p-1">summarize (14.2k)</td><td class="border p-1">claude-sonnet</td><td class="border p-1 text-right text-emerald-700">$680</td></tr>
+        <tr><td class="border p-1">deep reasoning (1.8k)</td><td class="border p-1">claude-opus</td><td class="border p-1 text-right">$2,830</td></tr>
+        <tr><td class="border p-1">long-context (42)</td><td class="border p-1">gemini-pro 1M</td><td class="border p-1 text-right text-emerald-700">$120</td></tr>
+        <tr class="bg-emerald-50"><td class="border p-1 font-semibold">7-day total</td><td class="border p-1"></td><td class="border p-1 text-right font-semibold text-emerald-700">$3,712</td></tr>
+      </table>
+      <div class="text-emerald-700 text-[10px] mt-1">› 68% reduction · same quality outcomes · zero code changes</div>
+    </div>`,
+  },
+
+  // === Small Business before/after artefacts ===
+  'smb-email': {
+    label: '187 Unread Emails → 7 That Need You + 23 Drafts Sent',
+    before: `<div class="text-[11px] leading-5">
+      <div class="border border-gray-20">
+        <div class="bg-gray-10 px-2 py-1 mono text-[10px] text-gray-60 flex justify-between border-b border-gray-20">
+          <span>inbox · 187 unread</span><span>9:02 AM</span>
+        </div>
+        <div class="text-[10px] divide-y divide-gray-10">
+          <div class="px-2 py-1 bg-ibm-50 font-semibold flex justify-between"><span>● Re: URGENT - account locked!! (Big Client)</span><span class="text-gray-50">8:55a</span></div>
+          <div class="px-2 py-1 bg-ibm-50 font-semibold flex justify-between"><span>● 🔥 BIG SALE: Half off everything!!!</span><span class="text-gray-50">8:42a</span></div>
+          <div class="px-2 py-1 bg-ibm-50 font-semibold flex justify-between"><span>● Fwd: Fwd: please review attached PDF</span><span class="text-gray-50">8:31a</span></div>
+          <div class="px-2 py-1 bg-ibm-50 font-semibold flex justify-between"><span>● Your weekly newsletter from Some Brand</span><span class="text-gray-50">8:14a</span></div>
+          <div class="px-2 py-1 bg-ibm-50 font-semibold flex justify-between"><span>● [Payment due] Invoice #4421 outstanding</span><span class="text-gray-50">7:52a</span></div>
+          <div class="px-2 py-1 bg-ibm-50 font-semibold flex justify-between"><span>● Quick question about your services?</span><span class="text-gray-50">7:30a</span></div>
+          <div class="px-2 py-1 bg-ibm-50 font-semibold flex justify-between"><span>● Following up · Following up · Following up</span><span class="text-gray-50">6:55a</span></div>
+          <div class="px-2 py-1 text-gray-50 italic text-center mono">+ 180 more · all marked unread</div>
+        </div>
+      </div>
+      <div class="text-red-600 text-[10px] mt-1 mono">› 2 hours of triage before you start "real work" · big client buried under spam</div>
+    </div>`,
+    after: `<div class="text-[11px] leading-5">
+      <div class="border border-emerald-300">
+        <div class="bg-emerald-50 px-2 py-1 mono text-[10px] text-emerald-700 border-b border-emerald-300 font-semibold">
+          ✓ AGENT-MAIL-721 · triage complete in 3.6s
+        </div>
+        <div class="divide-y divide-gray-10">
+          <div class="px-2 py-1.5 bg-red-50">
+            <div class="mono text-[10px] text-red-700 font-semibold flex justify-between">
+              <span>📁 NEEDS YOU · 7 emails</span><span class="text-gray-50">most-urgent first</span>
+            </div>
+            <div class="text-[10px] mt-1 leading-4">
+              <div>▸ Re: URGENT - account locked (Big Client) <span class="bg-red-200 text-red-800 px-1 mono text-[9px]">P1</span></div>
+              <div>▸ Q3 contract renewal — your sign-off needed <span class="bg-amber-200 text-amber-800 px-1 mono text-[9px]">P2</span></div>
+              <div class="text-gray-50 italic mono">+ 5 more flagged</div>
+            </div>
+          </div>
+          <div class="px-2 py-1.5 bg-emerald-50">
+            <div class="mono text-[10px] text-emerald-700 font-semibold">📤 AUTO-REPLIED · 23 emails</div>
+            <div class="text-[10px] text-gray-70 mt-0.5">vendor confirmations · FAQ replies · scheduling · receipt acks</div>
+          </div>
+          <div class="px-2 py-1.5">
+            <div class="mono text-[10px] text-gray-60 font-semibold">🗄 ARCHIVED · 94 sales pitches · 63 newsletters</div>
+            <div class="text-[10px] text-gray-50 mt-0.5">unsubscribed from 12 lists you'd opted into accidentally</div>
+          </div>
+        </div>
+      </div>
+      <div class="text-emerald-700 text-[10px] mt-1 mono">› inbox: 187 → 7 · 90 minutes back · big client got an answer in 3 minutes</div>
+    </div>`,
+  },
+
+  'smb-leads': {
+    label: '1,500 Conference Leads → Top-50 Ranked List',
+    before: `<div class="text-[11px] leading-5">
+      <div class="text-gray-50 mono mb-1">› conference-export.csv · 1,500 rows · unranked, unenriched</div>
+      <div class="border border-gray-20">
+        <table class="text-[10px] mono w-full">
+          <thead class="bg-gray-10 text-gray-60"><tr>
+            <th class="text-left px-1.5 py-0.5">Name</th>
+            <th class="text-left px-1.5 py-0.5">Company</th>
+            <th class="text-left px-1.5 py-0.5">Title</th>
+            <th class="text-left px-1.5 py-0.5">Email</th>
+          </tr></thead>
+          <tbody>
+            <tr class="border-t border-gray-10"><td class="px-1.5 py-0.5">John Smith</td><td class="px-1.5 py-0.5">Acme Corp</td><td class="px-1.5 py-0.5">Manager</td><td class="px-1.5 py-0.5 text-gray-50">js@...</td></tr>
+            <tr class="border-t border-gray-10"><td class="px-1.5 py-0.5">Jane Doe</td><td class="px-1.5 py-0.5">Big Co</td><td class="px-1.5 py-0.5">VP Sales</td><td class="px-1.5 py-0.5 text-gray-50">jd@...</td></tr>
+            <tr class="border-t border-gray-10"><td class="px-1.5 py-0.5">Bob Lee</td><td class="px-1.5 py-0.5">SmallBiz</td><td class="px-1.5 py-0.5">Founder</td><td class="px-1.5 py-0.5 text-gray-50">bl@...</td></tr>
+            <tr class="border-t border-gray-10"><td class="px-1.5 py-0.5">Sara Kim</td><td class="px-1.5 py-0.5">FastCo</td><td class="px-1.5 py-0.5">CRO</td><td class="px-1.5 py-0.5 text-gray-50">sk@...</td></tr>
+            <tr class="border-t border-gray-10"><td class="px-1.5 py-0.5">Tom Park</td><td class="px-1.5 py-0.5">EnterpriseX</td><td class="px-1.5 py-0.5">Intern</td><td class="px-1.5 py-0.5 text-gray-50">tp@...</td></tr>
+            <tr><td colspan="4" class="px-1.5 py-0.5 text-gray-50 italic text-center">+ 1,495 more · order = scan timestamp</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="text-red-600 text-[10px] mt-1 mono">› who do you call first? · everyone's just a row · ICP fit unclear</div>
+    </div>`,
+    after: `<div class="text-[11px] leading-5">
+      <div class="text-gray-50 mono mb-1">› top-50.csv · ranked by composite score (1-100)</div>
+      <div class="border border-emerald-300">
+        <div class="bg-emerald-50 px-2 py-1 mono text-[10px] text-emerald-700 border-b border-emerald-300 font-semibold">
+          ✓ enriched · scored against ICP · ranked
+        </div>
+        <table class="text-[10px] w-full mono">
+          <thead class="bg-gray-10"><tr class="text-gray-60">
+            <th class="text-left px-1.5 py-0.5">#</th>
+            <th class="text-left px-1.5 py-0.5">Lead</th>
+            <th class="text-left px-1.5 py-0.5">Company</th>
+            <th class="text-right px-1.5 py-0.5">Score</th>
+            <th class="text-left px-1.5 py-0.5">Why</th>
+          </tr></thead>
+          <tbody>
+            <tr class="border-t bg-emerald-50">
+              <td class="px-1.5 py-0.5 font-semibold">1</td>
+              <td class="px-1.5 py-0.5">Jane Doe</td>
+              <td class="px-1.5 py-0.5">Big Co · Series B</td>
+              <td class="px-1.5 py-0.5 text-right text-emerald-700 font-bold">94</td>
+              <td class="px-1.5 py-0.5 text-gray-70">VP Sales · ICP perfect · hiring 8 SDRs</td>
+            </tr>
+            <tr class="border-t">
+              <td class="px-1.5 py-0.5 font-semibold">2</td>
+              <td class="px-1.5 py-0.5">Sara Kim</td>
+              <td class="px-1.5 py-0.5">FastCo · 50 emp</td>
+              <td class="px-1.5 py-0.5 text-right text-emerald-700 font-bold">91</td>
+              <td class="px-1.5 py-0.5 text-gray-70">CRO · just raised · downloaded buyer's guide</td>
+            </tr>
+            <tr class="border-t">
+              <td class="px-1.5 py-0.5 font-semibold">3</td>
+              <td class="px-1.5 py-0.5">Bob Lee</td>
+              <td class="px-1.5 py-0.5">SmallBiz · 12 emp</td>
+              <td class="px-1.5 py-0.5 text-right text-amber-700 font-bold">78</td>
+              <td class="px-1.5 py-0.5 text-gray-70">Founder · check budget · solo motion</td>
+            </tr>
+            <tr class="border-t opacity-60">
+              <td class="px-1.5 py-0.5">…</td>
+              <td class="px-1.5 py-0.5">Tom Park</td>
+              <td class="px-1.5 py-0.5">EnterpriseX</td>
+              <td class="px-1.5 py-0.5 text-right text-gray-50">12</td>
+              <td class="px-1.5 py-0.5 text-gray-50">Intern · not a buyer · skip</td>
+            </tr>
+            <tr><td colspan="5" class="px-1.5 py-0.5 text-gray-50 italic text-center mono">+ 47 more in top-50 (scores 35-77)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="text-emerald-700 text-[10px] mt-1 mono">› call top-3 today · 1,450 leads filtered out · saves 6 cold weeks of dialing</div>
+    </div>`,
+  },
+
+  'smb-bills': {
+    label: '47 Vendor Bills → Audit Report w/ $847 Found',
+    before: `<div class="text-[11px] leading-5 mono">
+      <div class="text-gray-50 mb-1">› 47 vendor bills this month · awaiting review</div>
+      <div class="border border-gray-20 p-2 grid grid-cols-1 gap-1 text-[10px]">
+        <div>📄 alabama-power-april.pdf · $1,840</div>
+        <div>📄 sysco-food-w17.pdf · $4,221</div>
+        <div>📄 toast-pos-april.pdf · $89</div>
+        <div>📄 quickbooks-april.pdf · $35</div>
+        <div>📄 mailchimp-april.pdf · $42</div>
+        <div>📄 internet-april.pdf · $189</div>
+        <div>📄 linen-service-april.pdf · $620</div>
+        <div>📄 sysco-food-w18.pdf · $4,221</div>
+        <div>📄 zoom-april.pdf · $14</div>
+        <div class="text-gray-50 italic">+ 38 more PDFs to open</div>
+      </div>
+      <div class="text-red-600 text-[10px] mt-1">› eyeballed for "looks normal" · errors slip through · waste accumulates monthly</div>
+    </div>`,
+    after: `<div class="text-[11px] leading-5">
+      <div class="border border-emerald-300 mono">
+        <div class="bg-emerald-50 px-2 py-1 text-[10px] text-emerald-700 border-b border-emerald-300 font-semibold">
+          ✓ audit complete · $847 in actionable findings (1.7% of monthly spend)
+        </div>
+        <div class="divide-y divide-gray-10">
+          <div class="px-2 py-1.5 bg-amber-50">
+            <div class="text-[10px] text-amber-700 font-semibold mb-1">⚠ ANOMALIES · 3 found</div>
+            <div class="text-[10px] leading-4">
+              <div>▸ <strong>alabama-power</strong> $1,840 · <span class="text-amber-700">+28% vs avg ($1,438)</span> · likely weather-driven, OK</div>
+              <div>▸ <strong>sysco</strong> $4,221 · <span class="text-amber-700">+12% vs avg</span> · check w17 line items</div>
+              <div>▸ <strong>linen-service</strong> · <span class="text-amber-700">new $185 fuel surcharge</span> · review contract</div>
+            </div>
+          </div>
+          <div class="px-2 py-1.5 bg-red-50">
+            <div class="text-[10px] text-red-700 font-semibold mb-1">✗ DUPLICATES · 2 found · $4,260 potential recovery</div>
+            <div class="text-[10px] leading-4">
+              <div>▸ <strong>sysco-food w17 &amp; w18</strong> · same line items, same amount · likely double-billed</div>
+              <div>▸ <strong>internet april &amp; march-late</strong> · march already paid 4/2 · disputing</div>
+            </div>
+          </div>
+          <div class="px-2 py-1.5 bg-ibm-50">
+            <div class="text-[10px] text-ibm-700 font-semibold mb-1">💡 UNUSED · 1 subscription · $35/mo</div>
+            <div class="text-[10px] leading-4">
+              <div>▸ <strong>QuickBooks Premium</strong> · last login 84 days ago · downgrade to Plus saves $35/mo</div>
+            </div>
+          </div>
+          <div class="px-2 py-1.5">
+            <div class="text-[10px] text-gray-60">✓ 41 bills routine · within baseline · auto-approved for next pay run</div>
+          </div>
+        </div>
+      </div>
+      <div class="text-emerald-700 text-[10px] mt-1 mono">› 18 hours back · $847 found in 4 minutes · auto-flagged before payment run</div>
+    </div>`,
+  },
+};
+
+/* ============================================================
+   CAPABILITIES DATA
+   ============================================================ */
+const CAPS = [
+  /* 01 */ {
+    code:'01', key:'tools', name:'Tools',
+    tag:'Built-in tool calls (file I/O, search, shell)',
+    useCase:'Accounts Payable Clerk · automated receipt processing',
+    desc:'The agent receives an email with PDF receipts, calls a file-read tool, an OCR tool, a vendor-lookup tool, and a write tool to push the entry into the GL.',
+    products:['Zapier','Microsoft Power Automate','UiPath','Make.com','Workato'],
+    manualHrs: 60, manualRate: 85, agentCost: 320,
+    sim: 'tools',
+    flow: ['Inbox','Read PDF','OCR','Vendor DB','Validate','Post to GL'],
+    deepDive: `Tool-use is the foundation of agentic systems. The model is given a JSON schema describing each tool;
+    when reasoning, it emits a structured <em>tool_call</em> object which the runtime executes and returns to the model.
+    For an AP clerk workflow, that means: <span class="mono">read_email</span>, <span class="mono">parse_pdf</span>,
+    <span class="mono">ocr_image</span>, <span class="mono">lookup_vendor</span>, <span class="mono">post_gl_entry</span>.
+    Each call is logged, retryable, and gated by per-tool permissions. The agent decides which tool to call
+    and in what order — there is no hand-coded pipeline.`
+  },
+  /* 02 */ {
+    code:'02', key:'skills', name:'Skills',
+    tag:'Installable plugin packages',
+    useCase:'Financial Analyst · quarterly variance reports',
+    desc:'A finance "skill" bundles prompt scaffolding, calculation helpers, and output templates so any agent in the org can author a board-ready variance report consistently.',
+    products:['Anthropic Skills','OpenAI GPTs','Microsoft Copilot Plugins','LangChain Hub','LlamaIndex Packs'],
+    manualHrs: 48, manualRate: 95, agentCost: 280,
+    sim: 'skills',
+    flow: ['Trigger','Load Skill','Plan','Compute','Format','Deliver'],
+    deepDive: `A Skill is a packaged, reusable competency: instructions, examples, helper code, and asset templates
+    bundled into a directory the agent can install on demand. Where Tools are atomic ("call this API"), Skills are
+    procedural ("how to write a variance report at this company"). The runtime loads the relevant skill into
+    context only when needed, keeping prompts lean. Same agent, same model — but now it knows your filing
+    conventions, your account hierarchy, and the exec-team's preferred chart style.`
+  },
+  /* 03 */ {
+    code:'03', key:'memory', name:'Memory',
+    tag:'Persistent state across sessions',
+    useCase:'Customer Support Lead · returning-customer continuity',
+    desc:'A returning customer reaches out 6 weeks later — the agent recalls their plan, the open ticket they had, and the workaround the L2 engineer suggested.',
+    products:['Mem0','Letta (MemGPT)','Pinecone','Weaviate','OpenAI Memory'],
+    manualHrs: 40, manualRate: 65, agentCost: 220,
+    sim: 'memory',
+    flow: ['User Msg','Recall Vector DB','Filter','Inject Context','Respond','Write-back'],
+    deepDive: `Memory turns a stateless model into a colleague who remembers. On every turn, salient facts
+    ("Acme Corp is on Plan Pro, billing day 14, primary contact Alice") are extracted and written to a
+    vector store keyed by user/account. On the next turn, the agent retrieves the top-K relevant memories
+    and injects them as system context. Properly scoped, memory dramatically reduces hallucinations and
+    eliminates the "ask me everything from scratch" frustration that kills consumer LLM trust.`
+  },
+  /* 04 */ {
+    code:'04', key:'context', name:'Context Files',
+    tag:'Feed files & directories into a session',
+    useCase:'Legal Ops Specialist · contract redline review',
+    desc:'A 142-page MSA is dropped into the agent. It indexes every clause, cross-references the company\'s playbook, and surfaces deviations with suggested redlines.',
+    products:['NotebookLM','Claude Projects','ChatGPT Files','Perplexity Spaces','Glean'],
+    manualHrs: 55, manualRate: 120, agentCost: 380,
+    sim: 'context',
+    flow: ['Upload','Chunk','Embed','Index','Query','Cite'],
+    deepDive: `Context files take a folder of PDFs / spreadsheets / code and make them first-class citizens of
+    the conversation. Behind the scenes: chunk → embed → index in a per-session vector store, with retrieval
+    happening on each query. Modern systems (long-context models, hybrid retrieval, cited responses) make
+    this remarkably reliable for document-grounded work — review, summarization, comparison, citation hunting.
+    The legal-ops use case alone often justifies an entire agent platform.`
+  },
+  /* 05 */ {
+    code:'05', key:'mcp', name:'MCP',
+    tag:'Connect to external tool servers',
+    useCase:'Sales Operations · CRM-to-warehouse sync',
+    desc:'The agent connects to a Salesforce MCP server and a Snowflake MCP server, pulls open opps, joins them with usage data, and writes a forecast back to the CRM.',
+    products:['Anthropic MCP','OpenAI Function Calling','Composio','LangChain MCP','Pipedream'],
+    manualHrs: 70, manualRate: 90, agentCost: 410,
+    sim: 'mcp',
+    flow: ['Agent','MCP Host','Salesforce MCP','Snowflake MCP','Reasoning','Write-back'],
+    deepDive: `The Model Context Protocol is an open standard that lets any model talk to any tool server.
+    Vendors expose their products as MCP servers; orchestrators ("MCP hosts") connect to them and route
+    tool calls. Result: the agent can read Jira, post to Slack, query Snowflake, and update Salesforce —
+    without anyone writing a custom integration. MCP is to AI agents what HTTP was to the web: the boring
+    plumbing standard that finally lets things compose.`
+  },
+  /* 06 */ {
+    code:'06', key:'cron', name:'Cron',
+    tag:'Schedule recurring agent tasks',
+    useCase:'Revenue Operations · daily 6am P&L digest',
+    desc:'Every weekday at 06:00, the agent pulls yesterday\'s revenue, computes deltas vs forecast, drafts an exec summary, and posts it to the #revenue Slack channel.',
+    products:['Zapier','n8n','Apache Airflow','Temporal','Inngest','Trigger.dev'],
+    manualHrs: 22, manualRate: 90, agentCost: 90,
+    sim: 'cron',
+    flow: ['Schedule','Wake','Pull Data','Analyze','Draft','Post'],
+    deepDive: `Cron is the heartbeat of an agentic ops layer. Standard cron expressions fire schedules; the
+    runtime wakes the agent with a fresh context, the agent runs, and the result is delivered to its destination
+    (email, Slack, dashboard, GL entry). Critical features: durable execution (resume on failure),
+    backfills, observability per run, and rate-limited concurrency. Without cron, agents are reactive only.
+    With cron, agents start to feel like staff.`
+  },
+  /* 07 */ {
+    code:'07', key:'delegation', name:'Delegation',
+    tag:'Spawn sub-agents for parallel work',
+    useCase:'Strategy Analyst · 50-company competitor scan',
+    desc:'A planner agent decomposes "scan these 50 companies" into 50 sub-tasks, spawns 8 worker agents that run in parallel, and merges their findings into a single deck.',
+    products:['CrewAI','AutoGen','LangGraph','OpenAI Swarm','AutoGPT'],
+    manualHrs: 90, manualRate: 110, agentCost: 740,
+    sim: 'delegation',
+    flow: ['Planner','Decompose','Worker 1','Worker 2','Worker 3','Reduce'],
+    deepDive: `Delegation turns a single agent into a workforce. A "planner" decomposes the task into a DAG;
+    "workers" execute leaves; a "reducer" merges output. This is map-reduce for cognition. The wins are
+    enormous for parallelizable knowledge work (research scans, batch outreach, multi-document analysis),
+    and the patterns are crystallizing: hierarchical (manager + workers), peer-to-peer (debate), or
+    pipeline (specialist → specialist). The trick is keeping the cost from compounding — sub-agents are
+    tokens-on-tokens.`
+  },
+  /* 08 */ {
+    code:'08', key:'codeexec', name:'Code Execution',
+    tag:'Run scripts that call agent tools',
+    useCase:'Data Analyst · ad-hoc pivot tables on Q3 finance',
+    desc:'The agent writes a Python script with pandas, executes it in a sandbox against the uploaded XLSX, and returns a formatted pivot plus a chart.',
+    products:['Claude Code','ChatGPT Code Interpreter','Replit Agent','E2B','Modal'],
+    manualHrs: 80, manualRate: 95, agentCost: 460,
+    sim: 'codeexec',
+    flow: ['Write Code','Sandbox','Exec','Capture Out','Render','Iterate'],
+    deepDive: `Code execution is the most powerful single agent capability — full stop. Anything you can
+    express as code (data wrangling, simulation, chart generation, file conversion, API orchestration)
+    becomes available. Modern sandboxes (Firecracker microVMs, gVisor containers) give you isolated,
+    millisecond-startup execution with disposable filesystems. The agent writes, runs, reads stdout/stderr,
+    iterates on errors, and returns results. This is also where the line between "AI assistant" and
+    "AI engineer" blurs irreversibly.`
+  },
+  /* 09 */ {
+    code:'09', key:'browser', name:'Browser',
+    tag:'Web browsing & scraping',
+    useCase:'Procurement Specialist · live competitor pricing',
+    desc:'The agent opens a headless browser, logs into 4 vendor portals, scrapes current SKU pricing for 14 components, and writes the deltas into a Google Sheet.',
+    products:['Browserbase','Browser Use','Bardeen','Browse AI','Playwright + Anthropic'],
+    manualHrs: 35, manualRate: 70, agentCost: 240,
+    sim: 'browser',
+    flow: ['Goal','Open Browser','Navigate','Extract','Validate','Write Sheet'],
+    deepDive: `When the data isn't behind an API, the agent uses a real browser. Vision-capable models look
+    at screenshots; element-aware models read the DOM. Either way, the agent can fill forms, click links,
+    download files, and log into portals — exactly what an intern would do. Modern browser-control libraries
+    (Playwright, Puppeteer) wrapped with vision models have made this 10x more reliable in the past year.
+    Best for the "long tail" of integrations no one wrote an API for.`
+  },
+  /* 10 */ {
+    code:'10', key:'hooks', name:'Hooks',
+    tag:'Event-driven callbacks & middleware',
+    useCase:'IT Operations · auto-triage of new Jira tickets',
+    desc:'A new Jira ticket fires a webhook → the hook routes it to a triage agent → which classifies, assigns priority, pings the on-call engineer, and updates ticket fields.',
+    products:['Pipedream','Hookdeck','Svix','n8n','AWS EventBridge'],
+    manualHrs: 26, manualRate: 80, agentCost: 140,
+    sim: 'hooks',
+    flow: ['Event','Webhook','Filter','Agent','Action','Audit'],
+    deepDive: `Hooks make agents reactive without polling. Configure a webhook from Jira / GitHub / Stripe /
+    your CRM; when the event fires, the runtime instantiates an agent with the event payload, runs the
+    workflow, and ships the result. Combined with cron (proactive) and human-in-the-loop (interactive),
+    hooks complete the trigger model. The right design pattern is event-driven middleware: filter,
+    transform, dispatch, audit — same playbook as serverless, with a brain attached.`
+  },
+  /* 11 */ {
+    code:'11', key:'batch', name:'Batch Processing',
+    tag:'Process bulk inputs in parallel',
+    useCase:'Operations · 5,000 supplier invoices in one job',
+    desc:'A nightly batch processes 5,000 invoices: extract line items, validate against POs, flag anomalies, and stage the clean ones for posting — all in a single async job.',
+    products:['Anthropic Batch API','OpenAI Batch API','AWS Batch','Modal','Inngest'],
+    manualHrs: 110, manualRate: 70, agentCost: 540,
+    sim: 'batch',
+    flow: ['Submit','Queue','Parallel Workers','Score','Aggregate','Report'],
+    deepDive: `Batch turns a real-time agent into an offline workhorse. Submit 5k tasks, the platform
+    runs them at 50% list price (typical), and you get a manifest of outputs back when it's done. Perfect
+    for: invoice processing, content moderation, KYC review, data labeling, document classification.
+    The trick is designing the per-item prompt to be self-contained (no shared context), and adding a
+    pre-flight schema validator so the rare hallucination doesn't poison the dataset.`
+  },
+  /* 12 */ {
+    code:'12', key:'rl', name:'RL Training',
+    tag:'Fine-tune models with reinforcement learning',
+    useCase:'Insurance Underwriting · in-house policy-quote model',
+    desc:'Train a smaller specialized model to issue policy quotes in your house style, rewarding adherence to underwriting guidelines and penalizing risky deviations.',
+    products:['OpenAI Fine-tuning','Together AI','Fireworks','Anthropic Custom','Hugging Face'],
+    manualHrs: 200, manualRate: 145, agentCost: 4200,
+    sim: 'rl',
+    flow: ['Collect','Reward Model','Rollouts','PPO Update','Eval','Deploy'],
+    deepDive: `RL fine-tuning is the heaviest tool in the agent toolbox — and the most strategic. With a
+    base model + a custom reward model + lots of rollouts, you can produce a small, fast, cheap model
+    that handles your specific workflow better than a frontier model with prompting alone.
+    Underwriting, claims, contract drafting, customer support tone — all classic candidates. Cost is
+    real (compute, eval, MLOps) but for high-volume, narrow-domain tasks the unit economics flip
+    fast in your favor.`
+  },
+  /* 13 */ {
+    code:'13', key:'routing', name:'Provider Routing',
+    tag:'Route requests across LLM providers',
+    useCase:'Platform Eng · optimize across Claude, GPT, Llama',
+    desc:'Cheap classification calls go to a small open-source model; complex reasoning to Claude; long-context tasks to Gemini — all routed automatically by request fingerprint.',
+    products:['OpenRouter','Portkey','LiteLLM','Helicone','Martian'],
+    manualHrs: 30, manualRate: 130, agentCost: 180,
+    sim: 'routing',
+    flow: ['Request','Fingerprint','Score','Route','Execute','Log'],
+    deepDive: `Routing is FinOps for AI. Different requests have different optimal providers — by cost,
+    latency, capability, or compliance. A router intercepts every call, fingerprints the request
+    (size, complexity, sensitivity), and dispatches to the best-fit endpoint. You also get
+    automatic failover, A/B testing, prompt caching, and a single observability surface.
+    Companies running serious agent volume are saving 40-70% on inference by routing rather than
+    standardizing on a single provider.`
+  }
+];
+
+/* ============================================================
+   FLOW DIAGRAM RENDERER
+   Generates an inline SVG flow with animated packet
+   ============================================================ */
+function buildFlowSVG(steps, key){
+  const W = 720, H = 180;
+  const n = steps.length;
+  const padX = 60;
+  const stepW = (W - padX*2) / (n - 1);
+  // Build node positions
+  const nodes = steps.map((s,i)=>({
+    x: padX + stepW*i,
+    y: H/2,
+    label: s
+  }));
+  // Path d
+  let d = `M ${nodes[0].x} ${nodes[0].y}`;
+  for (let i=1;i<nodes.length;i++){
+    const prev = nodes[i-1], cur = nodes[i];
+    const cx = (prev.x + cur.x)/2;
+    d += ` C ${cx} ${prev.y - 35}, ${cx} ${cur.y - 35}, ${cur.x} ${cur.y}`;
+  }
+
+  // Packets along path (using offset-path workaround = animateMotion)
+  const packets = `
+    <circle r="5" fill="#0f62fe">
+      <animateMotion dur="3.6s" repeatCount="indefinite" path="${d}"/>
+    </circle>
+    <circle r="3" fill="#78a9ff" opacity="0.7">
+      <animateMotion dur="3.6s" begin="-1.2s" repeatCount="indefinite" path="${d}"/>
+    </circle>
+    <circle r="3" fill="#a6c8ff" opacity="0.5">
+      <animateMotion dur="3.6s" begin="-2.4s" repeatCount="indefinite" path="${d}"/>
+    </circle>
+  `;
+
+  // Nodes
+  const nodeMarkup = nodes.map((node,i)=>{
+    const isFirst = i===0, isLast = i===n-1;
+    const fill = isFirst || isLast ? '#0f62fe' : '#fff';
+    const stroke = '#0f62fe';
+    const textFill = isFirst || isLast ? '#fff' : '#161616';
+    return `
+      <g>
+        <rect x="${node.x-44}" y="${node.y-16}" width="88" height="32" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+        <text x="${node.x}" y="${node.y+5}" text-anchor="middle"
+              font-family="IBM Plex Mono, monospace" font-size="11" fill="${textFill}">${node.label}</text>
+        <text x="${node.x}" y="${node.y+34}" text-anchor="middle"
+              font-family="IBM Plex Mono, monospace" font-size="9" fill="#6f6f6f">step ${String(i+1).padStart(2,'0')}</text>
+      </g>
+    `;
+  }).join('');
+
+  return `
+    <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto">
+      <defs>
+        <marker id="arr-${key}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#0f62fe"/>
+        </marker>
+      </defs>
+      <!-- backdrop hatch -->
+      <rect width="100%" height="100%" fill="#f4f4f4"/>
+      <!-- the animated curve -->
+      <path d="${d}" fill="none" stroke="#0f62fe" stroke-width="2"
+            class="draw-path" marker-end="url(#arr-${key})"/>
+      ${packets}
+      ${nodeMarkup}
+    </svg>
+  `;
+}
+
+/* ============================================================
+   PER-CAPABILITY MICRO-SIMULATION HTML
+   Each returns a small live animation tailored to that cap
+   ============================================================ */
+function buildSimulation(cap){
+  switch(cap.sim){
+    case 'tools':
+      return `
+        <div class="mono text-[12px] bg-gray-100 text-emerald-300 p-3 leading-6 h-[120px] overflow-hidden" data-tickfeed="tools">
+          <div>$ agent.invoke(tool="read_email", id="MSG-44120")</div>
+          <div>↳ <span class="text-ibm-200">Vendor: ACME OFFICE LLC</span> · 3 attachments</div>
+          <div>$ agent.invoke(tool="parse_pdf", file="receipt-441.pdf")</div>
+          <div>↳ <span class="text-ibm-200">total=$1,284.40, lines=7</span></div>
+          <div>$ agent.invoke(tool="post_gl_entry", account="6420")</div>
+          <div>↳ <span class="text-emerald-400">OK</span> · journal-id=JE-7798</div>
+        </div>`;
+    case 'skills':
+      return `
+        <div class="grid grid-cols-3 gap-2 h-[120px]">
+          ${['variance.skill','board-deck.skill','financial-model.skill'].map((s,i)=>`
+            <div class="border border-ibm-200 bg-ibm-50 p-2 mono text-[11px] flex flex-col justify-between">
+              <div class="text-ibm-700">${s}</div>
+              <div class="text-gray-60">v1.${4+i}.0</div>
+              <div class="flex items-center gap-1 text-emerald-700">
+                <span class="w-1.5 h-1.5 bg-emerald-500 rounded-full pulse-dot"></span>installed
+              </div>
+            </div>`).join('')}
+        </div>`;
+    case 'memory':
+      return `
+        <div class="h-[120px] grid grid-cols-2 gap-3">
+          <div class="border border-gray-20 p-2 mono text-[11px] bg-white">
+            <div class="text-gray-60 mb-1">USER · alice@acme.com</div>
+            <div>plan: <span class="text-ibm-700">Pro</span></div>
+            <div>seat-count: 47</div>
+            <div>last-ticket: SUP-3122 (closed)</div>
+            <div>preferred-channel: slack</div>
+          </div>
+          <div class="border border-ibm-500 p-2 mono text-[11px] bg-ibm-50 relative">
+            <div class="text-ibm-700 mb-1">RECALL · 0.92 sim</div>
+            <div>"Workaround: disable SSO in</div>
+            <div> sandbox before invite flow."</div>
+            <div class="absolute right-2 top-2 w-2 h-2 bg-ibm-500 rounded-full pulse-dot"></div>
+          </div>
+        </div>`;
+    case 'context':
+      return `
+        <div class="h-[120px] flex gap-2">
+          <div class="w-1/3 mono text-[11px] bg-white border border-gray-20 p-2 overflow-hidden">
+            <div class="text-gray-60 mb-1">MSA-Acme-v3.pdf</div>
+            ${Array.from({length:6}).map(()=>`
+              <div class="h-1.5 bg-gray-20 mb-1" style="width:${50+Math.random()*45}%"></div>
+            `).join('')}
+            <div class="text-gray-60 mt-1">142 pages indexed</div>
+          </div>
+          <div class="w-2/3 bg-gray-100 text-emerald-300 mono text-[11px] p-2">
+            <div>query: "indemnification cap deviations"</div>
+            <div>↳ § 12.3 · cap = 2× fees <span class="text-yellow-300">(playbook: 1×)</span></div>
+            <div>↳ § 12.6 · carve-out: IP <span class="text-emerald-300">OK</span></div>
+            <div>↳ § 14.1 · super-cap missing <span class="text-red-300">FLAG</span></div>
+          </div>
+        </div>`;
+    case 'mcp':
+      return `
+        <div class="h-[120px] grid grid-cols-3 gap-2 items-stretch">
+          <div class="border border-ibm-500 p-2 mono text-[11px] bg-white">
+            <div class="text-ibm-700 font-medium">salesforce-mcp</div>
+            <div class="text-gray-60">14 tools exposed</div>
+            <div class="mt-1 text-emerald-700 flex items-center gap-1"><span class="w-1.5 h-1.5 bg-emerald-500 rounded-full pulse-dot"></span>connected</div>
+          </div>
+          <div class="border-2 border-ibm-700 p-2 mono text-[11px] bg-ibm-700 text-white text-center flex flex-col justify-center">
+            <div class="text-ibm-200 mb-1">MCP HOST</div>
+            <div>routing 3 calls/s</div>
+          </div>
+          <div class="border border-ibm-500 p-2 mono text-[11px] bg-white">
+            <div class="text-ibm-700 font-medium">snowflake-mcp</div>
+            <div class="text-gray-60">22 tools exposed</div>
+            <div class="mt-1 text-emerald-700 flex items-center gap-1"><span class="w-1.5 h-1.5 bg-emerald-500 rounded-full pulse-dot"></span>connected</div>
+          </div>
+        </div>`;
+    case 'cron':
+      return `
+        <div class="h-[120px] grid grid-cols-4 gap-2">
+          ${['MON','TUE','WED','THU'].map((d,i)=>`
+            <div class="border border-gray-20 p-2 mono text-[11px] bg-white flex flex-col justify-between">
+              <div class="text-gray-60">${d} · 06:00</div>
+              <div class="text-ibm-700">P&amp;L Digest</div>
+              <div class="text-emerald-700">✓ delivered</div>
+            </div>`).join('')}
+        </div>
+        <div class="mono text-[11px] text-gray-60 mt-2">cron · "0 6 * * 1-5" · agent=revops-digest · queue=durable</div>`;
+    case 'delegation':
+      return `
+        <div class="h-[120px] relative bg-white border border-gray-20 overflow-hidden">
+          <svg viewBox="0 0 400 120" class="w-full h-full">
+            <rect x="160" y="6" width="80" height="22" fill="#0f62fe"/>
+            <text x="200" y="22" text-anchor="middle" font-family="IBM Plex Mono" font-size="10" fill="#fff">PLANNER</text>
+            ${[60,140,220,300].map((x,i)=>`
+              <line x1="200" y1="28" x2="${x+30}" y2="60" stroke="#0f62fe" stroke-width="1.2"/>
+              <rect x="${x}" y="60" width="60" height="20" fill="${i===2?'#001d6c':'#a6c8ff'}"/>
+              <text x="${x+30}" y="74" text-anchor="middle" font-family="IBM Plex Mono" font-size="9" fill="${i===2?'#fff':'#001141'}">W-${i+1}</text>
+              <line x1="${x+30}" y1="80" x2="200" y2="105" stroke="#0f62fe" stroke-width="1.2" stroke-dasharray="2 3"/>
+            `).join('')}
+            <rect x="170" y="100" width="60" height="16" fill="#161616"/>
+            <text x="200" y="112" text-anchor="middle" font-family="IBM Plex Mono" font-size="9" fill="#fff">REDUCE</text>
+            <circle cx="200" cy="22" r="3" fill="#fff" opacity="0.9">
+              <animate attributeName="opacity" values="1;0.2;1" dur="1.6s" repeatCount="indefinite"/>
+            </circle>
+          </svg>
+        </div>`;
+    case 'codeexec':
+      return `
+        <div class="h-[120px] grid grid-cols-2 gap-2">
+          <div class="bg-gray-100 mono text-[11px] text-emerald-300 p-2 overflow-hidden">
+            <div class="text-ibm-200">> python sandbox/run.py</div>
+            <div>import pandas as pd</div>
+            <div>df = pd.read_excel("Q3.xlsx")</div>
+            <div>pivot = df.pivot_table(...)</div>
+            <div>pivot.to_csv("out.csv")</div>
+            <div class="text-emerald-400">▌exit 0 · 1.42s</div>
+          </div>
+          <div class="bg-white border border-gray-20 p-2 mono text-[11px]">
+            <div class="text-gray-60 mb-1">out.csv preview</div>
+            <table class="text-[10px] w-full">
+              <tr class="text-gray-60"><td>region</td><td>Q3</td><td>Δ</td></tr>
+              <tr><td>NA</td><td>$4.2M</td><td class="text-emerald-700">+8%</td></tr>
+              <tr><td>EMEA</td><td>$2.9M</td><td class="text-red-600">-3%</td></tr>
+              <tr><td>APAC</td><td>$1.6M</td><td class="text-emerald-700">+22%</td></tr>
+            </table>
+          </div>
+        </div>`;
+    case 'browser':
+      return `
+        <div class="h-[120px] bg-white border border-gray-20 overflow-hidden">
+          <div class="flex items-center gap-1.5 px-2 py-1 bg-gray-10 mono text-[10px] text-gray-60 border-b border-gray-20">
+            <span class="w-2 h-2 bg-red-400 rounded-full"></span>
+            <span class="w-2 h-2 bg-yellow-400 rounded-full"></span>
+            <span class="w-2 h-2 bg-emerald-400 rounded-full"></span>
+            <span class="ml-2">vendor-portal.example.com/sku/4421</span>
+          </div>
+          <div class="p-2 mono text-[11px]">
+            <div class="text-gray-60">// vision-extract</div>
+            <div>SKU: <span class="text-ibm-700">CMP-4421-A</span></div>
+            <div>Price: <span class="text-emerald-700">$284.10</span> <span class="text-gray-60">(was $290.00)</span></div>
+            <div>Stock: 1,420 · Lead: 7 days</div>
+            <div class="text-gray-60 mt-1">↳ writing row 14 → <span class="text-ibm-700">comp-pricing.gsheet</span></div>
+          </div>
+        </div>`;
+    case 'hooks':
+      return `
+        <div class="h-[120px] grid grid-cols-5 gap-2 items-center">
+          <div class="bg-white border border-gray-20 p-2 mono text-[10px] text-center">
+            <div class="text-gray-60">JIRA</div>
+            <div class="text-ibm-700">PROJ-3122</div>
+            <div class="text-gray-60">created</div>
+          </div>
+          <div class="text-ibm-700 mono text-[10px] text-center">→ webhook →</div>
+          <div class="bg-ibm-700 text-white p-2 mono text-[10px] text-center">
+            <div>HOOK FILTER</div>
+            <div class="text-ibm-200">priority?=null</div>
+          </div>
+          <div class="text-ibm-700 mono text-[10px] text-center">→ agent →</div>
+          <div class="bg-emerald-700 text-white p-2 mono text-[10px] text-center">
+            <div>UPDATED</div>
+            <div>P2 · @oncall</div>
+          </div>
+        </div>`;
+    case 'batch':
+      return `
+        <div class="h-[120px] bg-white border border-gray-20 p-2">
+          <div class="flex items-center justify-between mono text-[11px] mb-2">
+            <span class="text-gray-60">batch-job · invoices-2026-04</span>
+            <span class="text-ibm-700">3,182 / 5,000</span>
+          </div>
+          <div class="h-3 bg-gray-10 relative overflow-hidden">
+            <div class="h-full bg-ibm-500" style="width:63%"></div>
+            <div class="h-full bg-ibm-700 absolute top-0 left-0" style="width:63%; mix-blend-mode:multiply; opacity:.4"></div>
+          </div>
+          <div class="grid grid-cols-4 gap-2 mt-3 mono text-[10px]">
+            <div class="border-l-2 border-ibm-500 pl-2"><div class="text-gray-60">OK</div><div>3,098</div></div>
+            <div class="border-l-2 border-yellow-500 pl-2"><div class="text-gray-60">FLAG</div><div>74</div></div>
+            <div class="border-l-2 border-red-500 pl-2"><div class="text-gray-60">ERR</div><div>10</div></div>
+            <div class="border-l-2 border-gray-30 pl-2"><div class="text-gray-60">ETA</div><div>00:18:42</div></div>
+          </div>
+        </div>`;
+    case 'rl':
+      return `
+        <div class="h-[120px] bg-white border border-gray-20 p-2 mono text-[11px]">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-gray-60">underwriter-policy · ppo-step</span>
+            <span class="text-ibm-700">step 18,420 / 25,000</span>
+          </div>
+          <svg viewBox="0 0 300 60" class="w-full">
+            <polyline fill="none" stroke="#0f62fe" stroke-width="1.5"
+              points="0,55 20,52 40,46 60,40 80,38 100,32 120,29 140,24 160,22 180,19 200,17 220,15 240,14 260,13 280,12 300,11"/>
+            <polyline fill="none" stroke="#a6c8ff" stroke-width="1" stroke-dasharray="3 2"
+              points="0,50 20,49 40,42 60,40 80,32 100,30 120,26 140,25 160,21 180,21 200,18 220,18 240,16 260,16 280,14 300,14"/>
+            <text x="2" y="10" font-size="8" fill="#6f6f6f">reward</text>
+          </svg>
+          <div class="text-gray-60">policy_loss=0.0142 · entropy=0.31 · kl=0.018</div>
+        </div>`;
+    case 'routing':
+      return `
+        <div class="h-[120px] grid grid-cols-3 gap-2">
+          <div class="bg-ibm-50 border border-ibm-200 p-2 mono text-[11px]">
+            <div class="text-gray-60">classify · cheap</div>
+            <div class="text-ibm-700">→ llama-3-8b</div>
+            <div class="text-emerald-700">$0.0002 / req</div>
+          </div>
+          <div class="bg-ibm-100 border border-ibm-300 p-2 mono text-[11px]">
+            <div class="text-gray-60">reasoning · deep</div>
+            <div class="text-ibm-700">→ claude-opus</div>
+            <div class="text-emerald-700">$0.018 / req</div>
+          </div>
+          <div class="bg-ibm-200 border border-ibm-400 p-2 mono text-[11px]">
+            <div class="text-gray-60">long-ctx · 1M tok</div>
+            <div class="text-ibm-700">→ gemini-pro</div>
+            <div class="text-emerald-700">$0.041 / req</div>
+          </div>
+        </div>
+        <div class="mono text-[10px] text-gray-60 mt-2">router · 14,221 reqs/min · saved-vs-baseline 58%</div>`;
+    default:
+      return `<div class="h-[120px] grid place-items-center text-gray-60 mono text-xs">simulation pending</div>`;
+  }
+}
+
+/* ============================================================
+   FEATURE CARD RENDERER
+   ============================================================ */
+function buildCard(cap, idx){
+  const agent = AGENTS[cap.key];
+  const icon  = ICONS[cap.key];
+  return `
+  <article class="ibm-card transition" data-cap="${cap.key}" id="card-${cap.key}">
+
+    <!-- ===== HEADER · Capability icon + Status pill + Agent identity ===== -->
+    <div class="p-6 border-b border-gray-20 bg-ibm-50/40">
+      <div class="flex items-start gap-4 mb-4">
+        <!-- Capability icon tile -->
+        <div class="cap-tile w-14 h-14 p-3 flex-shrink-0">${icon}</div>
+        <!-- Title block -->
+        <div class="flex-1 min-w-0">
+          <div class="flex items-baseline justify-between gap-2 mb-1">
+            <span class="num-badge">CAPABILITY · ${cap.code} / 13</span>
+            <span id="status-${cap.key}" class="status-pill status-idle">IDLE</span>
+          </div>
+          <h3 class="serif text-2xl font-medium leading-tight">${cap.name}</h3>
+          <p class="mono text-xs text-gray-60 mt-0.5">${cap.tag}</p>
+        </div>
+      </div>
+
+      <!-- Agent identity strip -->
+      <div class="flex items-center gap-3 bg-white border-l-2 border-ibm-500 p-3">
+        <div class="agent-avatar w-10 h-10 p-2 flex-shrink-0">${icon}</div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2 mono text-[10px] tracking-widest text-gray-60">
+            <span class="text-ibm-700 font-semibold">${agent.id}</span>
+            <span>·</span>
+            <span class="truncate">${agent.desc.toUpperCase()}</span>
+          </div>
+          <div class="text-sm font-medium truncate">${agent.role}</div>
+        </div>
+        <span id="hb-${cap.key}" class="status-dot" title="ready"></span>
+      </div>
+    </div>
+
+    <!-- ===== USE CASE ===== -->
+    <div class="px-6 py-4 border-b border-gray-20">
+      <div class="num-badge mb-1">BUSINESS WORKFLOW</div>
+      <p class="text-sm text-gray-70 leading-relaxed">${cap.desc}</p>
+    </div>
+
+    <!-- ===== AMBIENT PREVIEW (always-on micro-sim) ===== -->
+    <div class="px-6 py-4 border-b border-gray-20">
+      <div class="num-badge mb-2">AMBIENT PREVIEW · CURRENT STATE</div>
+      ${buildSimulation(cap)}
+    </div>
+
+    <!-- ===== BIG TRIGGER BUTTON ===== -->
+    <div class="px-6 py-5 bg-ibm-700 text-white relative overflow-hidden">
+      <div class="absolute inset-0 hatch-dark opacity-50 pointer-events-none"></div>
+      <button id="runBtn-${cap.key}"
+              onclick="runAgent('${cap.key}')"
+              class="trigger-btn relative w-full bg-white text-ibm-700 hover:bg-ibm-50 transition py-4 px-4 flex items-center justify-center gap-3 group font-medium">
+        <span id="runBtnIcon-${cap.key}" class="flex items-center justify-center">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+            <path d="M5 3l12 7-12 7z"/>
+          </svg>
+        </span>
+        <span id="runBtnLabel-${cap.key}" class="tracking-[0.2em] text-sm">TRIGGER AGENT EXECUTION</span>
+      </button>
+      <div class="relative mono text-[10px] text-ibm-200 text-center mt-3 tracking-wider">
+        click to watch <span class="text-white font-semibold">${agent.id}</span> run all ${RUN_STEPS[cap.key].length} steps live
+      </div>
+    </div>
+
+    <!-- ===== LIVE EXECUTION PANEL (collapsed initially) ===== -->
+    <div id="run-${cap.key}" class="flow-collapsed border-b border-gray-20">
+      <div class="bg-gray-100 text-white p-5">
+        <!-- Live header -->
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-3">
+            <span id="runHbDot-${cap.key}" class="w-2 h-2 bg-amber-400 rounded-full pulse-dot"></span>
+            <span class="mono text-[11px] tracking-widest">${agent.id} · LIVE EXECUTION</span>
+          </div>
+          <span id="runTimer-${cap.key}" class="mono text-xs text-emerald-300">⏱ 0.0s</span>
+        </div>
+
+        <!-- Step indicator dots row -->
+        <div id="runDots-${cap.key}" class="flex items-center gap-0 mb-3 px-1"></div>
+
+        <!-- Current step title -->
+        <div id="runTitle-${cap.key}" class="serif text-sm mb-2 text-ibm-200">awaiting trigger…</div>
+
+        <!-- Progress bar -->
+        <div class="h-1 bg-gray-80 mb-4 overflow-hidden">
+          <div id="runProgress-${cap.key}" class="h-full bg-emerald-400" style="width:0%"></div>
+        </div>
+
+        <!-- Streaming log feed -->
+        <div id="runLog-${cap.key}" class="run-console p-3 mono text-[11px] leading-5"></div>
+      </div>
+    </div>
+
+    <!-- ===== ACTION BUTTONS (Show Flow / Before-After / How It Works) ===== -->
+    <div class="grid grid-cols-3 border-b border-gray-20">
+      <button class="text-left px-4 py-3 mono text-[11px] hover:bg-ibm-50 transition flex items-center justify-between border-r border-gray-20"
+              onclick="toggleFlow('${cap.key}')">
+        <span class="flex items-center gap-1.5">
+          <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="#0f62fe" stroke-width="1.5"><circle cx="3" cy="7" r="1.5"/><circle cx="11" cy="7" r="1.5"/><path d="M4.5 7h5"/></svg>
+          FLOW
+        </span>
+        <svg width="12" height="12" viewBox="0 0 14 14"><path d="M3 5l4 4 4-4" stroke="#0f62fe" stroke-width="1.5" fill="none"/></svg>
+      </button>
+      <button class="text-left px-4 py-3 mono text-[11px] hover:bg-ibm-50 transition flex items-center justify-between border-r border-gray-20"
+              onclick="toggleBeforeAfter('${cap.key}')">
+        <span class="flex items-center gap-1.5">
+          <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="#0f62fe" stroke-width="1.5"><rect x="1.5" y="2.5" width="4" height="9"/><rect x="8.5" y="2.5" width="4" height="9"/><path d="M5.5 7h3"/></svg>
+          BEFORE / AFTER
+        </span>
+        <svg width="12" height="12" viewBox="0 0 14 14"><path d="M3 5l4 4 4-4" stroke="#0f62fe" stroke-width="1.5" fill="none"/></svg>
+      </button>
+      <button class="text-left px-4 py-3 mono text-[11px] hover:bg-ibm-50 transition flex items-center justify-between"
+              onclick="openModal('${cap.key}')">
+        <span class="flex items-center gap-1.5">
+          <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="#0f62fe" stroke-width="1.5"><circle cx="7" cy="7" r="5.5"/><circle cx="7" cy="4.5" r="0.6" fill="#0f62fe"/><path d="M7 7v3.5"/></svg>
+          HOW IT WORKS
+        </span>
+        <svg width="12" height="12" viewBox="0 0 14 14"><path d="M5 3l4 4-4 4" stroke="#0f62fe" stroke-width="1.5" fill="none"/></svg>
+      </button>
+    </div>
+
+    <!-- COLLAPSIBLE FLOW DIAGRAM -->
+    <div id="flow-${cap.key}" class="flow-collapsed bg-gray-10 border-b border-gray-20">
+      <div class="px-6 py-5">
+        <div class="num-badge mb-3">EXECUTION FLOW · ${cap.name.toUpperCase()}</div>
+        ${buildFlowSVG(cap.flow, cap.key)}
+        <div class="mono text-[10px] text-gray-60 mt-2">animated packets indicate live token / data flow between agent steps</div>
+      </div>
+    </div>
+
+    <!-- COLLAPSIBLE BEFORE / AFTER REVIEW PANEL -->
+    <div id="ba-${cap.key}" class="flow-collapsed bg-gray-10 border-b border-gray-20">
+      <div class="px-6 py-5">
+        <div class="flex items-center justify-between mb-3">
+          <div class="num-badge">BEFORE / AFTER · ${(BEFORE_AFTER[cap.key] && BEFORE_AFTER[cap.key].label) || cap.name.toUpperCase()}</div>
+          <span class="mono text-[10px] text-emerald-700 flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 bg-emerald-500"></span>
+            REVIEWER VIEW
+          </span>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div class="ba-pane">
+            <div class="ba-pane-header ba-before-header">
+              <span class="w-1.5 h-1.5 bg-red-400"></span>
+              BEFORE · INBOUND ARTEFACT
+            </div>
+            <div class="p-3">${(BEFORE_AFTER[cap.key] && BEFORE_AFTER[cap.key].before) || '<div class="text-gray-60 mono text-xs">comparison coming soon</div>'}</div>
+          </div>
+          <div class="ba-pane">
+            <div class="ba-pane-header ba-after-header">
+              <span class="w-1.5 h-1.5 bg-emerald-400 pulse-dot"></span>
+              AFTER · AGENT OUTPUT
+            </div>
+            <div class="p-3">${(BEFORE_AFTER[cap.key] && BEFORE_AFTER[cap.key].after) || '<div class="text-gray-60 mono text-xs">comparison coming soon</div>'}</div>
+          </div>
+        </div>
+        <div class="mono text-[10px] text-gray-60 mt-3 flex items-center gap-3 flex-wrap">
+          <span class="flex items-center gap-1"><span class="redline-key inline-block w-3 h-2 bg-red-100 border border-red-300"></span>removed</span>
+          <span class="flex items-center gap-1"><span class="redline-key inline-block w-3 h-2 bg-emerald-100 border border-emerald-400"></span>inserted</span>
+          <span class="flex items-center gap-1"><span class="redline-key inline-block w-3 h-2 border-l-2 border-ibm-500"></span>annotation</span>
+          <span class="flex items-center gap-1"><span class="redline-key inline-block w-3 h-2 border-l-2 border-red-400"></span>must-fix</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- PRODUCTS -->
+    <div class="px-6 py-4 border-b border-gray-20">
+      <div class="num-badge mb-2">PRODUCTS THAT DO THIS</div>
+      <div class="flex flex-wrap gap-1.5">
+        ${cap.products.map(p=>`
+          <span class="mono text-[11px] border border-gray-20 px-2 py-0.5 hover:border-ibm-500 hover:text-ibm-700 transition cursor-default">${p}</span>
+        `).join('')}
+      </div>
+    </div>
+
+    <!-- ROI -->
+    <div class="px-6 py-4 grid grid-cols-3 gap-3 savings-glow">
+      <div>
+        <div class="num-badge">MANUAL</div>
+        <div class="serif text-xl">$${(cap.manualHrs * cap.manualRate).toLocaleString()}</div>
+        <div class="mono text-[10px] text-gray-60">${cap.manualHrs} hrs @ $${cap.manualRate}/hr</div>
+      </div>
+      <div>
+        <div class="num-badge">AGENT</div>
+        <div class="serif text-xl">$${cap.agentCost.toLocaleString()}</div>
+        <div class="mono text-[10px] text-gray-60">all-in monthly</div>
+      </div>
+      <div>
+        <div class="num-badge text-emerald-700">SAVED</div>
+        <div class="serif text-xl text-emerald-700">$${(cap.manualHrs*cap.manualRate - cap.agentCost).toLocaleString()}</div>
+        <div class="mono text-[10px] text-gray-60">${Math.round(((cap.manualHrs*cap.manualRate - cap.agentCost)/(cap.manualHrs*cap.manualRate))*100)}% reduction</div>
+      </div>
+    </div>
+  </article>`;
+}
+
+/* ============================================================
+   RUN AGENT  ·  step-by-step live execution
+   ============================================================ */
+async function runAgent(key){
+  const cap   = CAPS.find(c => c.key === key);
+  const steps = RUN_STEPS[key];
+  const agent = AGENTS[key];
+  const total = steps.length;
+
+  const $ = id => document.getElementById(id);
+  const button   = $(`runBtn-${key}`);
+  const btnIcon  = $(`runBtnIcon-${key}`);
+  const btnLabel = $(`runBtnLabel-${key}`);
+  const status   = $(`status-${key}`);
+  const heartbeat= $(`hb-${key}`);
+  const panel    = $(`run-${key}`);
+  const stepDots = $(`runDots-${key}`);
+  const title    = $(`runTitle-${key}`);
+  const progress = $(`runProgress-${key}`);
+  const log      = $(`runLog-${key}`);
+  const timer    = $(`runTimer-${key}`);
+  const hbDot    = $(`runHbDot-${key}`);
+
+  // Open the live panel
+  panel.classList.remove('flow-collapsed');
+  panel.classList.add('flow-expanded');
+
+  // Reset previous run state
+  log.innerHTML = '';
+  progress.style.transition = 'none';
+  progress.style.width = '0%';
+  // force reflow so the next transition takes effect
+  void progress.offsetWidth;
+
+  // Switch to RUNNING
+  button.disabled = true;
+  btnIcon.innerHTML = `
+    <svg class="anim-spin" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.5">
+      <path d="M10 2a8 8 0 018 8" stroke-linecap="round"/>
+      <circle cx="10" cy="10" r="8" opacity="0.2"/>
+    </svg>`;
+  btnLabel.textContent = 'AGENT EXECUTING…';
+  status.textContent = 'RUNNING';
+  status.className = 'status-pill status-running';
+  heartbeat.className = 'status-dot running';
+  hbDot.className = 'w-2 h-2 bg-amber-400 rounded-full pulse-dot';
+  title.className = 'serif text-sm mb-2 text-amber-300';
+
+  // Build step indicator dots row
+  stepDots.innerHTML = steps.map((s,i) => {
+    const isLast = i === total - 1;
+    return `
+      <div class="flex items-center ${isLast?'':'flex-1'}">
+        <span id="stepDot-${key}-${i}" class="step-dot w-3 h-3 rounded-full bg-gray-60"></span>
+        ${isLast ? '' : `<span id="stepBar-${key}-${i}" class="flex-1 h-0.5 bg-gray-60 mx-1"></span>`}
+      </div>`;
+  }).join('');
+
+  // Tick timer
+  const start = Date.now();
+  const tInt = setInterval(() => {
+    const sec = ((Date.now() - start)/1000).toFixed(1);
+    timer.textContent = `⏱ ${sec}s`;
+  }, 100);
+
+  // Run each step
+  for (let i = 0; i < total; i++) {
+    const step = steps[i];
+    const elapsed = ((Date.now() - start)/1000).toFixed(1);
+
+    // Activate step dot
+    const dot = $(`stepDot-${key}-${i}`);
+    dot.className = 'step-dot w-3 h-3 rounded-full bg-amber-400 pulse-dot';
+    title.innerHTML = `<span class="text-amber-300">▶</span> STEP ${String(i+1).padStart(2,'0')} / ${String(total).padStart(2,'0')} · <span class="text-white">${step.label}</span>`;
+
+    // Push log line (with running marker)
+    const line = document.createElement('div');
+    line.className = 'log-line flex gap-2 mb-1';
+    line.innerHTML = `
+      <span id="logIcon-${key}-${i}" class="text-amber-400 inline-block w-3 flex-shrink-0">▶</span>
+      <span class="text-gray-50 flex-shrink-0">[${elapsed.padStart(4,'0')}s]</span>
+      <span class="text-gray-30">${step.detail}</span>`;
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+
+    // Animate progress bar
+    progress.style.transition = `width ${step.dur}ms ease`;
+    progress.style.width = `${((i+1)/total)*100}%`;
+
+    await new Promise(r => setTimeout(r, step.dur));
+
+    // Mark step complete
+    dot.className = 'step-dot w-3 h-3 rounded-full bg-emerald-400';
+    if (i < total - 1) {
+      const bar = $(`stepBar-${key}-${i}`);
+      if (bar) bar.className = 'flex-1 h-0.5 bg-emerald-400 mx-1';
+    }
+    const icon = $(`logIcon-${key}-${i}`);
+    if (icon){ icon.textContent = '✓'; icon.className = 'text-emerald-400 inline-block w-3 flex-shrink-0'; }
+  }
+
+  clearInterval(tInt);
+
+  // COMPLETE state
+  status.textContent = 'COMPLETE';
+  status.className = 'status-pill status-complete';
+  heartbeat.className = 'status-dot complete';
+  hbDot.className = 'w-2 h-2 bg-emerald-400 rounded-full';
+  title.innerHTML = `<span class="text-emerald-400">✓ EXECUTION COMPLETE</span> · ${total} steps · all OK`;
+  title.className = 'serif text-sm mb-2 text-emerald-300';
+
+  const totalSec = ((Date.now() - start)/1000).toFixed(1);
+  const finalLine = document.createElement('div');
+  finalLine.className = 'log-line mt-2 pt-2 border-t border-gray-80 flex gap-2 text-emerald-400';
+  finalLine.innerHTML = `<span class="inline-block w-3">●</span><span class="flex-shrink-0">[${totalSec}s]</span><span>workflow complete · agent shutting down · audit logged</span>`;
+  log.appendChild(finalLine);
+  log.scrollTop = log.scrollHeight;
+
+  button.disabled = false;
+  btnIcon.innerHTML = `
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M3 10a7 7 0 1112.5 4.3" stroke-linecap="round"/>
+      <path d="M16 10v4h-4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+  btnLabel.textContent = 'RUN AGENT AGAIN';
+}
+window.runAgent = runAgent;
+
+/* ============================================================
+   FEATURE GRID RENDER
+   ============================================================ */
+const grid = document.getElementById('featureGrid');
+grid.innerHTML = CAPS.map(buildCard).join('');
+
+/* ============================================================
+   SMALL BUSINESS PLAYBOOK · 3 use cases
+   ============================================================ */
+const SMB_CASES = [
+  {
+    code: 'SMB · 01',
+    key:  'smb-email',
+    name: 'Email Inbox Review',
+    tag:  'Triage 200 daily emails · draft routine replies',
+    persona: 'Sarah · 5-Person Marketing Agency',
+    scenario: 'Sarah opens her laptop to 187 unread emails. She needs to find which ones actually need her attention — and reply to the urgent customer questions — before her 9am call.',
+    products: ['Superhuman AI', 'Shortwave', 'Hey', 'Gmail Copilot', 'Outlook Copilot', 'Front'],
+    manualHrs: 30, manualRate: 60, agentCost: 80,
+  },
+  {
+    code: 'SMB · 02',
+    key:  'smb-leads',
+    name: 'Marketing Contact Priority',
+    tag:  'Score 1,500 conference leads · who to call this week',
+    persona: 'Mike · Solo B2B SaaS Founder',
+    scenario: 'Mike comes home from a 3-day conference with 1,500 scanned badges. He has 5 days before the leads go cold. Who does he call first? Who does he skip?',
+    products: ['Clay', 'Apollo', 'HubSpot', 'Clearbit', 'Salesforce Einstein', 'Lemlist'],
+    manualHrs: 22, manualRate: 75, agentCost: 140,
+  },
+  {
+    code: 'SMB · 03',
+    key:  'smb-bills',
+    name: 'Bill Review &amp; Audit',
+    tag:  'Catch errors, dupes, hidden fees on incoming bills',
+    persona: 'Marisol · Owner, 24-Seat Restaurant',
+    scenario: 'Every month: 47 vendor bills, utility statements, and SaaS subscriptions hit Marisol\'s inbox. She used to eyeball them. Now an agent compares each one to baseline and flags only the ones worth a closer look.',
+    products: ['Ramp', 'Brex', 'BILL', 'Expensify', 'Vendr', 'QuickBooks Bill Pay'],
+    manualHrs: 18, manualRate: 50, agentCost: 60,
+  },
+];
+
+function buildSMBCard(cap){
+  const agent = AGENTS[cap.key];
+  const icon  = ICONS[cap.key];
+  const ba    = BEFORE_AFTER[cap.key];
+  return `
+  <article class="ibm-card transition" data-cap="${cap.key}" id="card-${cap.key}">
+
+    <!-- HEADER -->
+    <div class="p-5 border-b border-gray-20 bg-ibm-50/40">
+      <div class="flex items-start gap-3 mb-3">
+        <div class="cap-tile w-12 h-12 p-2.5 flex-shrink-0">${icon}</div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-baseline justify-between gap-2 mb-1">
+            <span class="num-badge">${cap.code}</span>
+            <span id="status-${cap.key}" class="status-pill status-idle">IDLE</span>
+          </div>
+          <h3 class="serif text-xl font-medium leading-tight">${cap.name}</h3>
+          <p class="mono text-[11px] text-gray-60 mt-0.5">${cap.tag}</p>
+        </div>
+      </div>
+      <!-- Agent persona strip -->
+      <div class="flex items-center gap-2.5 bg-white border-l-2 border-ibm-500 p-2.5">
+        <div class="agent-avatar w-8 h-8 p-1.5 flex-shrink-0">${icon}</div>
+        <div class="flex-1 min-w-0">
+          <div class="mono text-[10px] tracking-widest text-gray-60 truncate">
+            <span class="text-ibm-700 font-semibold">${agent.id}</span>
+          </div>
+          <div class="text-xs font-medium truncate">${cap.persona}</div>
+        </div>
+        <span id="hb-${cap.key}" class="status-dot"></span>
+      </div>
+    </div>
+
+    <!-- SCENARIO -->
+    <div class="px-5 py-3 border-b border-gray-20">
+      <div class="num-badge mb-1">THE SCENARIO</div>
+      <p class="text-xs text-gray-70 leading-relaxed">${cap.scenario}</p>
+    </div>
+
+    <!-- TRIGGER BUTTON -->
+    <div class="px-5 py-4 bg-ibm-700 text-white relative overflow-hidden">
+      <div class="absolute inset-0 hatch-dark opacity-50 pointer-events-none"></div>
+      <button id="runBtn-${cap.key}" onclick="runAgent('${cap.key}')"
+              class="trigger-btn relative w-full bg-white text-ibm-700 hover:bg-ibm-50 transition py-3 px-3 flex items-center justify-center gap-2 group font-medium">
+        <span id="runBtnIcon-${cap.key}">
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor">
+            <path d="M5 3l12 7-12 7z"/>
+          </svg>
+        </span>
+        <span id="runBtnLabel-${cap.key}" class="tracking-widest text-xs">TRIGGER AGENT</span>
+      </button>
+      <div class="relative mono text-[10px] text-ibm-200 text-center mt-2 tracking-wider">
+        <span class="text-white">${agent.id}</span> · ${RUN_STEPS[cap.key].length} steps live
+      </div>
+    </div>
+
+    <!-- LIVE EXECUTION PANEL -->
+    <div id="run-${cap.key}" class="flow-collapsed border-b border-gray-20">
+      <div class="bg-gray-100 text-white p-4">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span id="runHbDot-${cap.key}" class="w-2 h-2 bg-amber-400 rounded-full pulse-dot"></span>
+            <span class="mono text-[10px] tracking-widest">${agent.id} · LIVE</span>
+          </div>
+          <span id="runTimer-${cap.key}" class="mono text-[10px] text-emerald-300">⏱ 0.0s</span>
+        </div>
+        <div id="runDots-${cap.key}" class="flex items-center gap-0 mb-2 px-1"></div>
+        <div id="runTitle-${cap.key}" class="serif text-xs mb-2 text-ibm-200">awaiting trigger…</div>
+        <div class="h-1 bg-gray-80 mb-3 overflow-hidden">
+          <div id="runProgress-${cap.key}" class="h-full bg-emerald-400" style="width:0%"></div>
+        </div>
+        <div id="runLog-${cap.key}" class="run-console p-2.5 mono text-[10px] leading-5"></div>
+      </div>
+    </div>
+
+    <!-- BEFORE/AFTER BUTTON -->
+    <button class="w-full text-left px-5 py-3 mono text-[11px] hover:bg-ibm-50 transition flex items-center justify-between border-b border-gray-20"
+            onclick="toggleBeforeAfter('${cap.key}')">
+      <span class="flex items-center gap-2">
+        <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="#0f62fe" stroke-width="1.5">
+          <rect x="1.5" y="2.5" width="4" height="9"/><rect x="8.5" y="2.5" width="4" height="9"/><path d="M5.5 7h3"/>
+        </svg>
+        SHOW BEFORE / AFTER
+      </span>
+      <svg width="12" height="12" viewBox="0 0 14 14"><path d="M3 5l4 4 4-4" stroke="#0f62fe" stroke-width="1.5" fill="none"/></svg>
+    </button>
+
+    <!-- BEFORE/AFTER PANEL (single column for narrow SMB cards) -->
+    <div id="ba-${cap.key}" class="flow-collapsed bg-gray-10 border-b border-gray-20">
+      <div class="px-5 py-4">
+        <div class="num-badge mb-2">${ba.label.toUpperCase()}</div>
+        <div class="grid grid-cols-1 gap-3">
+          <div class="ba-pane">
+            <div class="ba-pane-header ba-before-header">
+              <span class="w-1.5 h-1.5 bg-red-400"></span>BEFORE
+            </div>
+            <div class="p-3">${ba.before}</div>
+          </div>
+          <div class="ba-pane">
+            <div class="ba-pane-header ba-after-header">
+              <span class="w-1.5 h-1.5 bg-emerald-400 pulse-dot"></span>AFTER · AGENT
+            </div>
+            <div class="p-3">${ba.after}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SMB TOOLS -->
+    <div class="px-5 py-3 border-b border-gray-20">
+      <div class="num-badge mb-1.5">SMB TOOLS THAT DO THIS</div>
+      <div class="flex flex-wrap gap-1">
+        ${cap.products.map(p=>`<span class="mono text-[10px] border border-gray-20 px-1.5 py-0.5 hover:border-ibm-500 hover:text-ibm-700 transition">${p}</span>`).join('')}
+      </div>
+    </div>
+
+    <!-- MINI ROI -->
+    <div class="px-5 py-3 grid grid-cols-3 gap-2 savings-glow">
+      <div>
+        <div class="num-badge text-[9px]">MANUAL</div>
+        <div class="serif text-base">$${(cap.manualHrs*cap.manualRate).toLocaleString()}</div>
+        <div class="mono text-[9px] text-gray-60">${cap.manualHrs}h @ $${cap.manualRate}</div>
+      </div>
+      <div>
+        <div class="num-badge text-[9px]">AGENT</div>
+        <div class="serif text-base">$${cap.agentCost}</div>
+        <div class="mono text-[9px] text-gray-60">all-in / mo</div>
+      </div>
+      <div>
+        <div class="num-badge text-[9px] text-emerald-700">SAVED</div>
+        <div class="serif text-base text-emerald-700">$${(cap.manualHrs*cap.manualRate-cap.agentCost).toLocaleString()}</div>
+        <div class="mono text-[9px] text-gray-60">${Math.round(((cap.manualHrs*cap.manualRate-cap.agentCost)/(cap.manualHrs*cap.manualRate))*100)}% off</div>
+      </div>
+    </div>
+  </article>`;
+}
+
+/* Render the SMB grid + totals */
+const smbGrid = document.getElementById('smbGrid');
+if (smbGrid){
+  smbGrid.innerHTML = SMB_CASES.map(buildSMBCard).join('');
+
+  const smbManual = SMB_CASES.reduce((s,c)=> s + c.manualHrs*c.manualRate, 0);
+  const smbAgent  = SMB_CASES.reduce((s,c)=> s + c.agentCost, 0);
+  const smbSaved  = smbManual - smbAgent;
+  animateCounter('smbManual', smbManual, 1500);
+  animateCounter('smbAgent',  smbAgent,  1500);
+  animateCounter('smbSaved',  smbSaved,  1700);
+}
+
+/* ============================================================
+   FLOW TOGGLE
+   ============================================================ */
+function toggleFlow(key){
+  const el = document.getElementById('flow-' + key);
+  if (el.classList.contains('flow-collapsed')){
+    el.classList.remove('flow-collapsed');
+    el.classList.add('flow-expanded');
+    // re-trigger draw animation by cloning the path nodes
+    const path = el.querySelector('path.draw-path');
+    if(path){
+      path.style.animation = 'none';
+      // force reflow
+      void path.offsetWidth;
+      path.style.animation = '';
+    }
+  } else {
+    el.classList.add('flow-collapsed');
+    el.classList.remove('flow-expanded');
+  }
+}
+window.toggleFlow = toggleFlow;
+
+function toggleBeforeAfter(key){
+  const el = document.getElementById('ba-' + key);
+  if (!el) return;
+  if (el.classList.contains('flow-collapsed')){
+    el.classList.remove('flow-collapsed');
+    el.classList.add('flow-expanded');
+  } else {
+    el.classList.add('flow-collapsed');
+    el.classList.remove('flow-expanded');
+  }
+}
+window.toggleBeforeAfter = toggleBeforeAfter;
+
+/* ============================================================
+   MODAL
+   ============================================================ */
+function openModal(key){
+  const cap = CAPS.find(c => c.key === key);
+  if(!cap) return;
+  document.getElementById('modalKicker').textContent = `CAPABILITY · ${cap.code} / 13 — ${cap.name.toUpperCase()}`;
+  document.getElementById('modalTitle').textContent = `How an AI agent uses ${cap.name.toLowerCase()}`;
+  document.getElementById('modalBody').innerHTML = `
+    <div class="num-badge mb-1">BUSINESS CONTEXT</div>
+    <p class="mb-5 text-gray-70">${cap.useCase} — ${cap.desc}</p>
+
+    <div class="num-badge mb-1">ENGINEERING DEEP-DIVE</div>
+    <p class="mb-5 text-gray-90 leading-7">${cap.deepDive}</p>
+
+    <div class="num-badge mb-2">REPRESENTATIVE PRODUCTS</div>
+    <ul class="grid grid-cols-2 gap-1.5 mb-5">
+      ${cap.products.map(p=>`<li class="mono text-xs border border-gray-20 px-2 py-1.5">${p}</li>`).join('')}
+    </ul>
+
+    <div class="num-badge mb-2">LINE-ITEM ROI · MONTHLY</div>
+    <table class="w-full text-sm border border-gray-20 mono">
+      <tr class="bg-gray-10">
+        <td class="p-2 border-b border-gray-20">Manual labor</td>
+        <td class="p-2 border-b border-gray-20 text-right">${cap.manualHrs} hrs × $${cap.manualRate}/hr</td>
+        <td class="p-2 border-b border-gray-20 text-right">$${(cap.manualHrs*cap.manualRate).toLocaleString()}</td>
+      </tr>
+      <tr>
+        <td class="p-2 border-b border-gray-20">Agent fleet (inference + ops + review)</td>
+        <td class="p-2 border-b border-gray-20"></td>
+        <td class="p-2 border-b border-gray-20 text-right">$${cap.agentCost.toLocaleString()}</td>
+      </tr>
+      <tr class="bg-emerald-50">
+        <td class="p-2 font-semibold text-emerald-800">Net savings</td>
+        <td class="p-2 text-right text-emerald-800">${Math.round(((cap.manualHrs*cap.manualRate - cap.agentCost)/(cap.manualHrs*cap.manualRate))*100)}% reduction</td>
+        <td class="p-2 text-right text-emerald-800 font-semibold">$${(cap.manualHrs*cap.manualRate - cap.agentCost).toLocaleString()}</td>
+      </tr>
+    </table>
+  `;
+  const modal = document.getElementById('modalRoot');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+function closeModal(){
+  const modal = document.getElementById('modalRoot');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+window.openModal = openModal;
+window.closeModal = closeModal;
+document.getElementById('modalRoot').addEventListener('click', e=>{
+  if(e.target.id === 'modalRoot') closeModal();
+});
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeModal(); });
+
+/* ============================================================
+   ROI TOTALS + TABLE
+   ============================================================ */
+function renderSavings(){
+  let totalManual=0, totalAgent=0;
+  const rows = CAPS.map(c=>{
+    const m = c.manualHrs*c.manualRate;
+    totalManual += m;
+    totalAgent += c.agentCost;
+    return `
+      <div class="grid grid-cols-12 px-5 py-3 border-b border-gray-20 hover:bg-ibm-50 transition text-sm">
+        <div class="col-span-4 flex items-center gap-3">
+          <span class="mono text-[10px] text-ibm-700">${c.code}</span>
+          <span class="font-medium">${c.name}</span>
+          <span class="text-gray-60 text-xs hidden md:inline">· ${c.useCase.split(' · ')[0]}</span>
+        </div>
+        <div class="col-span-3 mono text-gray-70">${c.manualHrs} hrs</div>
+        <div class="col-span-2 text-right mono">$${m.toLocaleString()}</div>
+        <div class="col-span-2 text-right mono">$${c.agentCost.toLocaleString()}</div>
+        <div class="col-span-1 text-right mono text-emerald-700">−$${(m-c.agentCost).toLocaleString()}</div>
+      </div>`;
+  }).join('');
+  document.getElementById('savingsTable').innerHTML = rows;
+  const savings = totalManual - totalAgent;
+  // Animate counters
+  animateCounter('totalManual', totalManual, 1800);
+  animateCounter('totalAgent', totalAgent, 1800);
+  animateCounter('totalSavings', savings, 2000);
+  animateCounter('totalAnnual', savings*12, 2200);
+}
+renderSavings();
+
+/* ============================================================
+   CONSOLE ROLLER (decorative)
+   ============================================================ */
+const consoleEl = document.getElementById('consoleOut');
+const logLines = [
+  '[06:02:14] orchestrator · spawn agent=revops-digest task=daily-pl',
+  '[06:02:14] revops-digest · tool_call snowflake.query rows=4,221',
+  '[06:02:16] revops-digest · skill="variance-report" v1.4.0 loaded',
+  '[06:02:18] revops-digest · drafting summary tokens=1,824',
+  '[06:02:21] revops-digest · slack.post #revenue ✓',
+  '[06:02:21] orchestrator · agent=revops-digest exit=0 cost=$0.34',
+  '[06:02:22] orchestrator · spawn agent=ap-clerk task=invoice-batch',
+  '[06:02:22] ap-clerk · batch.submit n=312 model=claude-haiku',
+  '[06:02:24] ap-clerk · 28/312 OK · 0 flagged',
+  '[06:02:27] ap-clerk · 91/312 OK · 2 flagged (vendor mismatch)',
+  '[06:02:30] ap-clerk · 184/312 OK · 2 flagged',
+  '[06:02:33] ap-clerk · 312/312 OK · 2 escalated',
+  '[06:02:33] orchestrator · agent=ap-clerk exit=0 cost=$1.42',
+  '[06:02:35] orchestrator · spawn agent=competitor-scan parallel=8',
+  '[06:02:35] competitor-scan · planner decomposing 50 targets...',
+  '[06:02:36] competitor-scan · workers=8 dispatched',
+  '[06:02:48] competitor-scan · w-3 browser.click "Pricing"',
+  '[06:02:51] competitor-scan · reduce phase 50/50 results',
+  '[06:02:53] orchestrator · agent=competitor-scan exit=0 cost=$3.18',
+];
+let li = 0;
+function pushLog(){
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.textContent = logLines[li % logLines.length];
+  consoleEl.appendChild(line);
+  // keep only last 14 lines
+  while(consoleEl.children.length > 14) consoleEl.removeChild(consoleEl.firstChild);
+  li++;
+}
+for(let i=0;i<8;i++) pushLog();
+setInterval(pushLog, 1400);
+
+</script>
+</body>
+</html>

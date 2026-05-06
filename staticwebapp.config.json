@@ -1,0 +1,10 @@
+{
+  "mimeTypes": {
+    ".css": "text/css"
+  },
+   "responseOverrides": {
+    "404": {
+      "rewrite": "/"
+    }
+  }
+}

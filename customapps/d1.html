@@ -1,0 +1,1981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Failure Point Diagram Tool</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    html, body { height: 100%; }
+    body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(148,163,184,0.16) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148,163,184,0.16) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .print-only { display: none; }
+    textarea { resize: vertical; }
+    @media print {
+      body * { visibility: hidden !important; }
+      #printArea, #printArea * { visibility: visible !important; }
+      #printArea { position: absolute; inset: 0; background: white; color: black; padding: 16px; }
+      .print-only { display: block; }
+    }
+  </style>
+</head>
+<body class="h-full bg-slate-100 text-slate-900">
+  <div class="h-full flex flex-col">
+    <header class="bg-slate-900 text-white px-4 py-3 shadow-lg">
+      <div class="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
+        <div>
+          <h1 class="text-2xl font-bold">Failure Point Diagram Tool</h1>
+          <p class="text-slate-300 text-sm">Model services, failure points, connection risks, recovery strategies, and blast radius.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="newBtn" class="rounded-xl bg-slate-700 px-3 py-2 text-sm font-semibold hover:bg-slate-600">New</button>
+          <button id="clearAllBtn" class="rounded-xl bg-rose-700 px-3 py-2 text-sm font-semibold hover:bg-rose-600" title="Remove every component, connection, and saved data">Clear All</button>
+          <button id="saveBtn" class="rounded-xl bg-emerald-600 px-3 py-2 text-sm font-semibold hover:bg-emerald-500">Save</button>
+          <button id="exportYamlBtn" class="rounded-xl bg-indigo-600 px-3 py-2 text-sm font-semibold hover:bg-indigo-500">Export YAML</button>
+          <button id="importYamlBtn" class="rounded-xl bg-violet-600 px-3 py-2 text-sm font-semibold hover:bg-violet-500">Import YAML</button>
+          <button id="exportSvgBtn" class="rounded-xl bg-sky-600 px-3 py-2 text-sm font-semibold hover:bg-sky-500">Export SVG</button>
+          <button id="exportPngBtn" class="rounded-xl bg-cyan-600 px-3 py-2 text-sm font-semibold hover:bg-cyan-500">Export Image</button>
+          <button id="printBtn" class="rounded-xl bg-amber-600 px-3 py-2 text-sm font-semibold hover:bg-amber-500">Print</button>
+          <button id="reportBtn" class="rounded-xl bg-teal-600 px-3 py-2 text-sm font-semibold hover:bg-teal-500">Report</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="flex-1 min-h-0 grid grid-cols-1 2xl:grid-cols-[320px_minmax(0,1fr)_380px]">
+      <aside class="border-r border-slate-200 bg-white p-4 overflow-auto">
+        <div class="mb-4">
+          <h2 class="text-lg font-bold">Palette</h2>
+          <p class="text-sm text-slate-500">Drag items onto the canvas.</p>
+        </div>
+        <div id="palette" class="grid grid-cols-2 gap-3"></div>
+
+        <div class="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <h3 class="font-bold">Failure simulation</h3>
+          <div class="mt-3 space-y-3 text-sm">
+            <button id="simulationModeBtn" class="w-full rounded-xl bg-rose-600 px-3 py-2 font-semibold text-white hover:bg-rose-500">Simulation Mode: Off</button>
+            <button id="clearSimulationBtn" class="w-full rounded-xl bg-slate-200 px-3 py-2 font-semibold hover:bg-slate-300">Clear Simulation</button>
+            <p class="text-slate-600">When simulation mode is on, click a node to simulate a failure. Downstream nodes and connections will be marked as impacted.</p>
+          </div>
+        </div>
+
+        <div class="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <h3 class="font-bold">How to use</h3>
+          <div class="mt-2 space-y-2 text-sm text-slate-600">
+            <p>• Drag a service from the palette to the canvas.</p>
+            <p>• Drag from any of a node's four anchor dots to another node to create a connection.</p>
+            <p>• Shift+Click two nodes also creates a connection.</p>
+            <p>• Click any node or line to edit details.</p>
+            <p>• Use failure templates to quickly model resiliency.</p>
+            <p>• Risk level colors show weak areas at a glance.</p>
+            <p>• Simulation mode shows blast radius through dependencies.</p>
+          </div>
+        </div>
+
+        <div id="simulationSummary" class="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4 hidden">
+          <h3 class="font-bold">Simulation summary</h3>
+          <div id="simulationSummaryBody" class="mt-2 text-sm text-slate-700"></div>
+        </div>
+      </aside>
+
+      <main class="relative min-h-0 bg-slate-200">
+        <div class="absolute top-3 left-3 z-20 flex flex-wrap gap-2 rounded-2xl bg-white/90 p-2 shadow-lg backdrop-blur">
+          <button id="fitBtn" class="rounded-lg bg-slate-800 text-white px-3 py-2 text-sm font-semibold">Fit View</button>
+          <button id="clearSelectionBtn" class="rounded-lg bg-slate-200 px-3 py-2 text-sm font-semibold">Clear Selection</button>
+          <button id="deleteSelectedBtn" class="rounded-lg bg-rose-600 text-white px-3 py-2 text-sm font-semibold">Delete Selected</button>
+          <div class="rounded-lg bg-slate-100 px-3 py-2 text-sm">
+            <span class="font-semibold">Tip:</span> Drag from a node's anchor dot to another node to connect. Or Shift+Click two nodes.
+          </div>
+        </div>
+
+        <div id="canvasWrap" class="h-full w-full overflow-auto grid-bg">
+          <svg id="diagramSvg" class="min-w-[2200px] min-h-[1400px] w-[2200px] h-[1400px] block"></svg>
+        </div>
+      </main>
+
+      <aside class="border-l border-slate-200 bg-white p-4 overflow-auto">
+        <div class="mb-4">
+          <h2 class="text-lg font-bold">Details</h2>
+          <p class="text-sm text-slate-500">Edit the selected node or connection.</p>
+        </div>
+
+        <div id="emptyDetails" class="rounded-2xl border border-dashed border-slate-300 p-5 text-sm text-slate-500">
+          Select a node or connection to edit details, risks, failure points, and recovery handling.
+        </div>
+
+        <form id="nodeForm" class="hidden space-y-4">
+          <div class="rounded-2xl bg-slate-50 p-4 border border-slate-200">
+            <div class="text-sm font-semibold uppercase tracking-wide text-slate-500">Node</div>
+            <div class="mt-3 space-y-3">
+              <label class="block">
+                <span class="text-sm font-semibold">Title</span>
+                <input id="nodeTitle" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" />
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Type</span>
+                <input id="nodeType" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 bg-slate-100" readonly />
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Short label</span>
+                <input id="nodeLabel" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" />
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Risk level</span>
+                <select id="nodeRisk" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2">
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="critical">Critical</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Failure template</span>
+                <div class="mt-1 flex gap-2">
+                  <select id="nodeTemplate" class="w-full rounded-xl border border-slate-300 px-3 py-2">
+                    <option value="">Select template</option>
+                    <option value="timeouts">Timeouts</option>
+                    <option value="retries">Retries</option>
+                    <option value="dlq">DLQ</option>
+                    <option value="circuit_breaker">Circuit breaker</option>
+                  </select>
+                  <button type="button" id="applyNodeTemplateBtn" class="rounded-xl bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500">Apply</button>
+                </div>
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Description</span>
+                <textarea id="nodeDescription" rows="3" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"></textarea>
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Failure points</span>
+                <textarea id="nodeFailure" rows="4" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="What can fail here?"></textarea>
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Recovery handling</span>
+                <textarea id="nodeRecovery" rows="4" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="Retry, backoff, circuit breaker, alerting, restore..."></textarea>
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Gap notes</span>
+                <textarea id="nodeGap" rows="3" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"></textarea>
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Issue / Story</span>
+                <textarea id="nodeStory" rows="4" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="Sprint story to address gaps. Format: As a [user], I want [goal] so that [benefit]. Acceptance criteria, ticket ID, story points..."></textarea>
+              </label>
+            </div>
+          </div>
+        </form>
+
+        <form id="connectionForm" class="hidden space-y-4">
+          <div class="rounded-2xl bg-slate-50 p-4 border border-slate-200">
+            <div class="text-sm font-semibold uppercase tracking-wide text-slate-500">Connection</div>
+            <div class="mt-3 space-y-3">
+              <label class="block">
+                <span class="text-sm font-semibold">Label on line</span>
+                <input id="connLabel" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" />
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Risk level</span>
+                <select id="connRisk" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2">
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="critical">Critical</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Failure template</span>
+                <div class="mt-1 flex gap-2">
+                  <select id="connTemplate" class="w-full rounded-xl border border-slate-300 px-3 py-2">
+                    <option value="">Select template</option>
+                    <option value="timeouts">Timeouts</option>
+                    <option value="retries">Retries</option>
+                    <option value="dlq">DLQ</option>
+                    <option value="circuit_breaker">Circuit breaker</option>
+                  </select>
+                  <button type="button" id="applyConnTemplateBtn" class="rounded-xl bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500">Apply</button>
+                </div>
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Description</span>
+                <textarea id="connDescription" rows="3" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"></textarea>
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Failure points</span>
+                <textarea id="connFailure" rows="4" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="Timeout, auth failure, network cut, queue backlog..."></textarea>
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Recovery handling</span>
+                <textarea id="connRecovery" rows="4" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"></textarea>
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Gap notes</span>
+                <textarea id="connGap" rows="3" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"></textarea>
+              </label>
+              <label class="block">
+                <span class="text-sm font-semibold">Issue / Story</span>
+                <textarea id="connStory" rows="4" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="Sprint story to address gaps. Format: As a [user], I want [goal] so that [benefit]. Acceptance criteria, ticket ID, story points..."></textarea>
+              </label>
+            </div>
+          </div>
+        </form>
+
+        <div class="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+          <div class="font-semibold text-slate-800">Storage</div>
+          <p class="mt-1">Layouts are stored in your browser using local storage.</p>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <input id="fileInput" type="file" accept=".yml,.yaml,text/yaml,text/plain" class="hidden" />
+  <div id="printArea" class="print-only"></div>
+
+  <script>
+    const STORAGE_KEY = 'failure-point-diagram-tool-v2';
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+
+    const RISK_COLORS = {
+      low: '#16a34a',
+      medium: '#ca8a04',
+      high: '#ea580c',
+      critical: '#dc2626'
+    };
+
+    const FAILURE_TEMPLATES = {
+      timeouts: {
+        failure: 'Requests can time out due to latency spikes, external dependency slowness, queue backlog, or database lock contention.',
+        recovery: 'Add request timeouts, retry with bounded exponential backoff, latency monitoring, and alerting on timeout thresholds.'
+      },
+      retries: {
+        failure: 'Transient failures can cause dropped work when there is no safe retry path or retry policy is too weak.',
+        recovery: 'Use retry with exponential backoff, max attempts, idempotent handlers, and clear non-retryable error classification.'
+      },
+      dlq: {
+        failure: 'Poison messages or repeated processing failures can block progress and hide bad events without dead-letter routing.',
+        recovery: 'Send failed items to a dead-letter queue, alert on DLQ growth, support replay tooling, and track root causes.'
+      },
+      circuit_breaker: {
+        failure: 'A failing downstream service can cascade instability upstream and saturate pools when calls keep flowing.',
+        recovery: 'Use a circuit breaker to fail fast, provide fallback behavior, set recovery probes, and alert when breaker opens.'
+      }
+    };
+
+    const paletteItems = [
+      { type: 'heading', label: 'Heading', icon: '🏷️' },
+      { type: 'note', label: 'Note / Callout', icon: '💬' },
+      { type: 'external_client', label: 'External Client', icon: '👥' },
+      { type: 'frontend_ui', label: 'Frontend UI', icon: '🖥️' },
+      { type: 'database', label: 'Database', icon: '🗄️' },
+      { type: 'auth', label: 'Auth Security', icon: '🔐' },
+      { type: 'elasticsearch', label: 'Elastic Search', icon: '🔎' },
+      { type: 'temporal', label: 'Temporal IO', icon: '⏱️' },
+      { type: 'postgres', label: 'Postgres DB', icon: '🐘' },
+      { type: 'network', label: 'Network', icon: '🌐' },
+      { type: 's3', label: 'AWS S3', icon: '🪣' },
+      { type: 'java_api', label: 'Java API', icon: '☕' },
+      { type: 'temporal_worker', label: 'Temporal Worker', icon: '⚙️' },
+      { type: 'text', label: 'Custom Text', icon: '📝' }
+    ];
+
+    const defaultState = {
+      nodes: [],
+      connections: [],
+      meta: {
+        title: 'Failure Point Diagram',
+        version: 2
+      }
+    };
+
+    let state = loadState();
+    let selected = { type: null, id: null };
+    let connectionStartNodeId = null;
+    let dragInfo = null;
+    let connectionDragInfo = null;
+    let simulationMode = false;
+    let simulationSourceNodeId = null;
+
+    const svg = document.getElementById('diagramSvg');
+    const palette = document.getElementById('palette');
+    const fileInput = document.getElementById('fileInput');
+    const printArea = document.getElementById('printArea');
+    const simulationSummary = document.getElementById('simulationSummary');
+    const simulationSummaryBody = document.getElementById('simulationSummaryBody');
+
+    const emptyDetails = document.getElementById('emptyDetails');
+    const nodeForm = document.getElementById('nodeForm');
+    const connectionForm = document.getElementById('connectionForm');
+
+    const nodeFields = {
+      title: document.getElementById('nodeTitle'),
+      type: document.getElementById('nodeType'),
+      label: document.getElementById('nodeLabel'),
+      risk: document.getElementById('nodeRisk'),
+      description: document.getElementById('nodeDescription'),
+      failure: document.getElementById('nodeFailure'),
+      recovery: document.getElementById('nodeRecovery'),
+      gap: document.getElementById('nodeGap'),
+      story: document.getElementById('nodeStory')
+    };
+
+    const connFields = {
+      label: document.getElementById('connLabel'),
+      risk: document.getElementById('connRisk'),
+      description: document.getElementById('connDescription'),
+      failure: document.getElementById('connFailure'),
+      recovery: document.getElementById('connRecovery'),
+      gap: document.getElementById('connGap'),
+      story: document.getElementById('connStory')
+    };
+
+    init();
+
+    function init() {
+      renderPalette();
+      render();
+      bindToolbar();
+      bindForms();
+      svg.addEventListener('dragover', onCanvasDragOver);
+      svg.addEventListener('drop', onCanvasDrop);
+      window.addEventListener('keydown', handleKeyDown);
+    }
+
+    function renderPalette() {
+      palette.innerHTML = '';
+      paletteItems.forEach(item => {
+        const el = document.createElement('div');
+        el.className = 'rounded-2xl border border-slate-200 bg-white p-3 shadow-sm cursor-grab hover:shadow-md transition';
+        el.draggable = true;
+        el.dataset.type = item.type;
+        el.innerHTML = `
+          <div class="text-3xl">${item.icon}</div>
+          <div class="mt-2 font-semibold text-sm">${item.label}</div>
+          <div class="text-xs text-slate-500">Drag to canvas</div>
+        `;
+        el.addEventListener('dragstart', e => {
+          e.dataTransfer.setData('text/plain', item.type);
+          e.dataTransfer.effectAllowed = 'copy';
+        });
+        palette.appendChild(el);
+      });
+    }
+
+    function bindToolbar() {
+      document.getElementById('newBtn').addEventListener('click', () => {
+        if (!confirm('Clear the current diagram?')) return;
+        state = structuredClone(defaultState);
+        selected = { type: null, id: null };
+        connectionStartNodeId = null;
+        simulationSourceNodeId = null;
+        saveState();
+        render();
+      });
+
+      document.getElementById('clearAllBtn').addEventListener('click', () => {
+        const n = state.nodes.length;
+        const c = state.connections.length;
+        if (!n && !c) {
+          alert('The diagram is already empty.');
+          return;
+        }
+        if (!confirm(`Clear EVERYTHING? This will delete ${n} component${n === 1 ? '' : 's'} and ${c} connection${c === 1 ? '' : 's'}, wipe the saved diagram from browser storage, and cannot be undone.`)) return;
+        state = structuredClone(defaultState);
+        selected = { type: null, id: null };
+        connectionStartNodeId = null;
+        simulationMode = false;
+        simulationSourceNodeId = null;
+        dragInfo = null;
+        connectionDragInfo = null;
+        try { localStorage.removeItem(STORAGE_KEY); } catch {}
+        render();
+      });
+
+      document.getElementById('saveBtn').addEventListener('click', () => {
+        saveState();
+        alert('Diagram saved to local storage.');
+      });
+
+      document.getElementById('exportYamlBtn').addEventListener('click', exportYaml);
+      document.getElementById('importYamlBtn').addEventListener('click', () => fileInput.click());
+      document.getElementById('exportSvgBtn').addEventListener('click', exportSvg);
+      document.getElementById('exportPngBtn').addEventListener('click', exportPng);
+      document.getElementById('printBtn').addEventListener('click', printDiagram);
+      document.getElementById('reportBtn').addEventListener('click', generateReport);
+      document.getElementById('fitBtn').addEventListener('click', fitView);
+      document.getElementById('clearSelectionBtn').addEventListener('click', () => {
+        selected = { type: null, id: null };
+        connectionStartNodeId = null;
+        render();
+      });
+      document.getElementById('deleteSelectedBtn').addEventListener('click', deleteSelected);
+      document.getElementById('simulationModeBtn').addEventListener('click', toggleSimulationMode);
+      document.getElementById('clearSimulationBtn').addEventListener('click', clearSimulation);
+      document.getElementById('applyNodeTemplateBtn').addEventListener('click', () => applyTemplateToSelected('node'));
+      document.getElementById('applyConnTemplateBtn').addEventListener('click', () => applyTemplateToSelected('connection'));
+
+      fileInput.addEventListener('change', async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          importYamlText(text);
+        } catch (err) {
+          alert('Failed to import YAML: ' + err.message);
+        }
+        e.target.value = '';
+      });
+    }
+
+    function bindForms() {
+      Object.entries(nodeFields).forEach(([key, el]) => {
+        el.addEventListener('input', () => {
+          const node = getSelectedNode();
+          if (!node) return;
+          node[key] = el.value;
+          if (key === 'title' && !node.label) node.label = el.value;
+          saveState();
+          render();
+        });
+      });
+
+      Object.entries(connFields).forEach(([key, el]) => {
+        el.addEventListener('input', () => {
+          const conn = getSelectedConnection();
+          if (!conn) return;
+          conn[key] = el.value;
+          saveState();
+          render();
+        });
+      });
+    }
+
+    function onCanvasDragOver(e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
+
+    function onCanvasDrop(e) {
+      e.preventDefault();
+      const type = e.dataTransfer.getData('text/plain');
+      if (!type) return;
+      const point = getSvgPoint(e.clientX, e.clientY);
+      addNode(type, point.x, point.y);
+    }
+
+    function addNode(type, x, y) {
+      const paletteItem = paletteItems.find(p => p.type === type);
+      const id = crypto.randomUUID();
+      const isText = type === 'heading' || type === 'note';
+      const title = isText ? (type === 'heading' ? 'Section Heading' : 'Click to edit note') : (paletteItem?.label || 'Item');
+      const label = type === 'text' ? 'Text' : (paletteItem?.label || 'Item');
+      const width = isText ? 240 : 176;
+      const height = isText ? (type === 'heading' ? 48 : 32) : 96;
+      // Center the node on the cursor and clamp to canvas bounds
+      const nx = Math.max(20, Math.min(2200 - width - 20, x - width / 2));
+      const ny = Math.max(20, Math.min(1400 - height - 20, y - height / 2));
+      state.nodes.push({
+        id,
+        type,
+        title,
+        label,
+        icon: paletteItem?.icon || '⬜',
+        x: nx,
+        y: ny,
+        width,
+        height,
+        description: '',
+        failure: '',
+        recovery: '',
+        gap: '',
+        story: '',
+        risk: 'low',
+        simulated: 'none'
+      });
+      selected = { type: 'node', id };
+      saveState();
+      render();
+    }
+
+    function render() {
+      svg.innerHTML = '';
+      drawDefs();
+      drawCanvasBackground();
+
+      const connectionLayer = createSvg('g');
+      const nodeLayer = createSvg('g');
+      svg.appendChild(connectionLayer);
+      svg.appendChild(nodeLayer);
+
+      state.connections.forEach(conn => drawConnection(connectionLayer, conn));
+      state.nodes.forEach(node => drawNode(nodeLayer, node));
+
+      updateDetailsPanel();
+      updateSimulationSummary();
+      updateSimulationButton();
+    }
+
+    function drawDefs() {
+      const defs = createSvg('defs');
+      const marker = createSvg('marker');
+      marker.setAttribute('id', 'arrow');
+      marker.setAttribute('viewBox', '0 0 10 10');
+      marker.setAttribute('refX', '9');
+      marker.setAttribute('refY', '5');
+      marker.setAttribute('markerWidth', '7');
+      marker.setAttribute('markerHeight', '7');
+      marker.setAttribute('orient', 'auto-start-reverse');
+      const path = createSvg('path');
+      path.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
+      path.setAttribute('fill', 'context-stroke');
+      marker.appendChild(path);
+      defs.appendChild(marker);
+      svg.appendChild(defs);
+    }
+
+    function drawCanvasBackground() {
+      const bg = createSvg('rect');
+      bg.setAttribute('x', '0');
+      bg.setAttribute('y', '0');
+      bg.setAttribute('width', '2200');
+      bg.setAttribute('height', '1400');
+      bg.setAttribute('fill', 'transparent');
+      bg.addEventListener('click', () => {
+        selected = { type: null, id: null };
+        connectionStartNodeId = null;
+        render();
+      });
+      svg.appendChild(bg);
+    }
+
+    function drawNode(layer, node) {
+      const g = createSvg('g');
+      g.dataset.nodeId = node.id;
+
+      // Text-only nodes (heading / callout note) — no box, no anchors
+      if (node.type === 'heading' || node.type === 'note') {
+        const isHeading = node.type === 'heading';
+        const fontSize = isHeading ? 28 : 15;
+        const fontWeight = isHeading ? '700' : '500';
+        const fill = isHeading ? '#0f172a' : '#334155';
+        const text = node.title || (isHeading ? 'Heading' : 'Note');
+
+        // Estimate width & height for drag bounds and selection outline
+        const charW = isHeading ? 15 : 7.5;
+        const estWidth = Math.max(80, text.length * charW + 16);
+        const estHeight = fontSize + 14;
+        node.width = estWidth;
+        node.height = estHeight;
+
+        const isSelected = selected.type === 'node' && selected.id === node.id;
+
+        // Transparent hit area so the whole text block is draggable / selectable
+        const hit = createSvg('rect');
+        hit.setAttribute('x', node.x);
+        hit.setAttribute('y', node.y);
+        hit.setAttribute('width', estWidth);
+        hit.setAttribute('height', estHeight);
+        hit.setAttribute('rx', 6);
+        hit.setAttribute('fill', isSelected ? 'rgba(37,99,235,0.08)' : 'rgba(0,0,0,0)');
+        hit.setAttribute('stroke', isSelected ? '#2563eb' : 'transparent');
+        hit.setAttribute('stroke-width', '2');
+        hit.setAttribute('stroke-dasharray', isSelected ? '5 4' : '0');
+        hit.style.cursor = 'move';
+        g.appendChild(hit);
+
+        const t = createSvg('text');
+        t.setAttribute('x', node.x + 8);
+        t.setAttribute('y', node.y + fontSize + 4);
+        t.setAttribute('font-size', fontSize);
+        t.setAttribute('font-weight', fontWeight);
+        t.setAttribute('fill', fill);
+        t.textContent = text;
+        g.appendChild(t);
+
+        g.addEventListener('mousedown', e => startNodeDrag(e, node.id));
+        g.addEventListener('click', e => onNodeClick(e, node.id));
+        layer.appendChild(g);
+        return;
+      }
+
+      const riskColor = RISK_COLORS[node.risk || 'low'] || RISK_COLORS.low;
+      const simStyle = getSimulationNodeStyle(node);
+
+      const rect = createSvg('rect');
+      rect.setAttribute('x', node.x);
+      rect.setAttribute('y', node.y);
+      rect.setAttribute('rx', 18);
+      rect.setAttribute('ry', 18);
+      rect.setAttribute('width', node.width);
+      rect.setAttribute('height', node.height);
+      rect.setAttribute('fill', simStyle.fill);
+      rect.setAttribute('stroke', selected.type === 'node' && selected.id === node.id ? '#2563eb' : riskColor);
+      rect.setAttribute('stroke-width', selected.type === 'node' && selected.id === node.id ? '4' : '3');
+      g.appendChild(rect);
+
+      const icon = createSvg('text');
+      icon.setAttribute('x', node.x + 14);
+      icon.setAttribute('y', node.y + 33);
+      icon.setAttribute('font-size', '22');
+      icon.textContent = node.icon;
+      g.appendChild(icon);
+
+      const title = createSvg('text');
+      title.setAttribute('x', node.x + 48);
+      title.setAttribute('y', node.y + 29);
+      title.setAttribute('font-size', '15');
+      title.setAttribute('font-weight', '700');
+      title.setAttribute('fill', '#0f172a');
+      title.textContent = truncate(node.title || node.label || node.type, 22);
+      g.appendChild(title);
+
+      const subtitle = createSvg('text');
+      subtitle.setAttribute('x', node.x + 48);
+      subtitle.setAttribute('y', node.y + 50);
+      subtitle.setAttribute('font-size', '12');
+      subtitle.setAttribute('fill', '#475569');
+      subtitle.textContent = `${capitalize(node.risk || 'low')} risk`;
+      g.appendChild(subtitle);
+
+      const hint = createSvg('text');
+      hint.setAttribute('x', node.x + 14);
+      hint.setAttribute('y', node.y + 78);
+      hint.setAttribute('font-size', '11');
+      hint.setAttribute('fill', '#64748b');
+      hint.textContent = getNodeHint(node);
+      g.appendChild(hint);
+
+      const anchors = getAnchorPoints(node);
+      Object.entries(anchors).forEach(([side, pt]) => {
+        const c = createSvg('circle');
+        c.setAttribute('cx', pt.x);
+        c.setAttribute('cy', pt.y);
+        c.setAttribute('r', '6');
+        c.setAttribute('fill', '#ffffff');
+        c.setAttribute('stroke', riskColor);
+        c.setAttribute('stroke-width', '2');
+        c.setAttribute('data-anchor-side', side);
+        c.style.cursor = 'crosshair';
+        c.addEventListener('mouseenter', () => {
+          c.setAttribute('r', '9');
+          c.setAttribute('fill', '#dbeafe');
+          c.setAttribute('stroke', '#2563eb');
+        });
+        c.addEventListener('mouseleave', () => {
+          c.setAttribute('r', '6');
+          c.setAttribute('fill', '#ffffff');
+          c.setAttribute('stroke', riskColor);
+        });
+        c.addEventListener('mousedown', e => {
+          if (simulationMode) return;
+          e.stopPropagation();
+          e.preventDefault();
+          startConnectionDrag(node.id, side, pt);
+        });
+        c.addEventListener('click', e => {
+          // prevent node-select when clicking an anchor
+          e.stopPropagation();
+        });
+        g.appendChild(c);
+      });
+
+      g.addEventListener('mousedown', e => startNodeDrag(e, node.id));
+      g.addEventListener('click', e => onNodeClick(e, node.id));
+      layer.appendChild(g);
+    }
+
+    function drawConnection(layer, conn) {
+      const from = state.nodes.find(n => n.id === conn.from);
+      const to = state.nodes.find(n => n.id === conn.to);
+      if (!from || !to) return;
+
+      const anchors = getBestAnchors(from, to);
+      const start = anchors.fromPoint;
+      const end = anchors.toPoint;
+      const controlPoints = getControlPoints(start, end, anchors.fromSide, anchors.toSide);
+
+      // Fan out parallel connections between the same pair (in either direction)
+      const siblings = state.connections.filter(c =>
+        (c.from === conn.from && c.to === conn.to) ||
+        (c.from === conn.to && c.to === conn.from)
+      );
+      if (siblings.length > 1) {
+        const idx = siblings.findIndex(c => c.id === conn.id);
+        // Center the fan around 0: indices map to offsets -n, ..., 0, ..., +n
+        const spacing = 26;
+        const slot = idx - (siblings.length - 1) / 2;
+        const offset = slot * spacing;
+        // Perpendicular to the start→end vector
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        controlPoints.c1.x += nx * offset;
+        controlPoints.c1.y += ny * offset;
+        controlPoints.c2.x += nx * offset;
+        controlPoints.c2.y += ny * offset;
+      }
+
+      const pathData = `M ${start.x} ${start.y} C ${controlPoints.c1.x} ${controlPoints.c1.y}, ${controlPoints.c2.x} ${controlPoints.c2.y}, ${end.x} ${end.y}`;
+
+      const g = createSvg('g');
+      g.dataset.connectionId = conn.id;
+      const simStyle = getSimulationConnectionStyle(conn);
+      const riskColor = RISK_COLORS[conn.risk || 'low'] || RISK_COLORS.low;
+
+      const path = createSvg('path');
+      path.setAttribute('d', pathData);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', selected.type === 'connection' && selected.id === conn.id ? '#2563eb' : simStyle.stroke);
+      path.setAttribute('stroke-width', selected.type === 'connection' && selected.id === conn.id ? '4' : '3');
+      path.setAttribute('stroke-dasharray', simStyle.dash);
+      path.setAttribute('marker-end', 'url(#arrow)');
+      g.appendChild(path);
+
+      const hit = createSvg('path');
+      hit.setAttribute('d', pathData);
+      hit.setAttribute('fill', 'none');
+      hit.setAttribute('stroke', 'rgba(0,0,0,0)');
+      hit.setAttribute('stroke-width', '18');
+      hit.style.pointerEvents = 'stroke';
+      hit.style.cursor = 'pointer';
+      g.appendChild(hit);
+
+      const labelPoint = cubicPoint(start, controlPoints.c1, controlPoints.c2, end, 0.5);
+      const labelText = conn.label || 'connection';
+      const width = Math.max(90, labelText.length * 7.5 + 20);
+
+      const labelBg = createSvg('rect');
+      labelBg.setAttribute('x', labelPoint.x - width / 2);
+      labelBg.setAttribute('y', labelPoint.y - 14);
+      labelBg.setAttribute('width', width);
+      labelBg.setAttribute('height', 24);
+      labelBg.setAttribute('rx', 10);
+      labelBg.setAttribute('fill', '#ffffff');
+      labelBg.setAttribute('stroke', riskColor);
+      labelBg.setAttribute('stroke-width', '1.5');
+      g.appendChild(labelBg);
+
+      const text = createSvg('text');
+      text.setAttribute('x', labelPoint.x);
+      text.setAttribute('y', labelPoint.y + 3);
+      text.setAttribute('font-size', '12');
+      text.setAttribute('font-weight', '600');
+      text.setAttribute('fill', '#0f172a');
+      text.setAttribute('text-anchor', 'middle');
+      text.textContent = truncate(labelText, 30);
+      g.appendChild(text);
+
+      const riskBadge = createSvg('text');
+      riskBadge.setAttribute('x', labelPoint.x);
+      riskBadge.setAttribute('y', labelPoint.y + 20);
+      riskBadge.setAttribute('font-size', '10');
+      riskBadge.setAttribute('fill', simStyle.stroke);
+      riskBadge.setAttribute('text-anchor', 'middle');
+      riskBadge.textContent = capitalize(conn.risk || 'low');
+      g.appendChild(riskBadge);
+
+      [hit, labelBg, text].forEach(el => {
+        el.addEventListener('click', e => {
+          e.stopPropagation();
+          selected = { type: 'connection', id: conn.id };
+          render();
+        });
+      });
+
+      layer.appendChild(g);
+    }
+
+    function onNodeClick(e, nodeId) {
+      e.stopPropagation();
+      if (simulationMode) {
+        runSimulation(nodeId);
+        return;
+      }
+      if (e.shiftKey) {
+        if (!connectionStartNodeId) {
+          connectionStartNodeId = nodeId;
+          selected = { type: 'node', id: nodeId };
+          render();
+          return;
+        }
+        if (connectionStartNodeId !== nodeId) createConnection(connectionStartNodeId, nodeId);
+        connectionStartNodeId = null;
+        return;
+      }
+      selected = { type: 'node', id: nodeId };
+      render();
+    }
+
+    function createConnection(fromId, toId) {
+      const conn = {
+        id: crypto.randomUUID(),
+        from: fromId,
+        to: toId,
+        label: 'Data Flow',
+        description: '',
+        failure: '',
+        recovery: '',
+        gap: '',
+        story: '',
+        risk: 'low',
+        simulated: 'none'
+      };
+      state.connections.push(conn);
+      selected = { type: 'connection', id: conn.id };
+      saveState();
+      render();
+    }
+
+    function startNodeDrag(e, nodeId) {
+      if (simulationMode) return;
+      const node = state.nodes.find(n => n.id === nodeId);
+      if (!node) return;
+      const point = getSvgPoint(e.clientX, e.clientY);
+      dragInfo = {
+        nodeId,
+        offsetX: point.x - node.x,
+        offsetY: point.y - node.y
+      };
+      selected = { type: 'node', id: nodeId };
+      window.addEventListener('mousemove', onNodeDrag);
+      window.addEventListener('mouseup', stopNodeDrag);
+    }
+
+    function onNodeDrag(e) {
+      if (!dragInfo) return;
+      const node = state.nodes.find(n => n.id === dragInfo.nodeId);
+      if (!node) return;
+      const point = getSvgPoint(e.clientX, e.clientY);
+      node.x = Math.max(20, Math.min(2200 - node.width - 20, point.x - dragInfo.offsetX));
+      node.y = Math.max(20, Math.min(1400 - node.height - 20, point.y - dragInfo.offsetY));
+      render();
+    }
+
+    function stopNodeDrag() {
+      if (!dragInfo) return;
+      dragInfo = null;
+      saveState();
+      window.removeEventListener('mousemove', onNodeDrag);
+      window.removeEventListener('mouseup', stopNodeDrag);
+    }
+
+    function startConnectionDrag(fromNodeId, fromSide, fromPoint) {
+      connectionStartNodeId = null; // cancel any in-progress shift+click
+      connectionDragInfo = {
+        fromNodeId,
+        fromSide,
+        fromPoint: { x: fromPoint.x, y: fromPoint.y },
+        targetNodeId: null
+      };
+      // Create temp path overlay
+      let tempPath = svg.querySelector('#__tempConnection');
+      if (!tempPath) {
+        tempPath = createSvg('path');
+        tempPath.setAttribute('id', '__tempConnection');
+        tempPath.setAttribute('fill', 'none');
+        tempPath.setAttribute('stroke', '#2563eb');
+        tempPath.setAttribute('stroke-width', '3');
+        tempPath.setAttribute('stroke-dasharray', '6 5');
+        tempPath.setAttribute('marker-end', 'url(#arrow)');
+        tempPath.style.pointerEvents = 'none';
+        svg.appendChild(tempPath);
+      }
+      tempPath.setAttribute('d', `M ${fromPoint.x} ${fromPoint.y} L ${fromPoint.x} ${fromPoint.y}`);
+      window.addEventListener('mousemove', onConnectionDrag);
+      window.addEventListener('mouseup', stopConnectionDrag);
+    }
+
+    function onConnectionDrag(e) {
+      if (!connectionDragInfo) return;
+      const point = getSvgPoint(e.clientX, e.clientY);
+      const tempPath = svg.querySelector('#__tempConnection');
+      if (!tempPath) return;
+
+      const start = connectionDragInfo.fromPoint;
+      const dist = Math.hypot(point.x - start.x, point.y - start.y);
+      const offset = Math.max(40, Math.min(160, dist / 2));
+      const c1 = { x: start.x, y: start.y };
+      const fs = connectionDragInfo.fromSide;
+      if (fs === 'right') c1.x += offset;
+      else if (fs === 'left') c1.x -= offset;
+      else if (fs === 'top') c1.y -= offset;
+      else if (fs === 'bottom') c1.y += offset;
+      const c2 = { x: point.x, y: point.y };
+
+      tempPath.setAttribute('d',
+        `M ${start.x} ${start.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${point.x} ${point.y}`);
+
+      // Highlight target node under the cursor
+      const target = findNodeAtPoint(point, connectionDragInfo.fromNodeId);
+      const newTargetId = target ? target.id : null;
+      if (newTargetId !== connectionDragInfo.targetNodeId) {
+        // Remove prior highlight
+        if (connectionDragInfo.targetNodeId) {
+          const prev = svg.querySelector(`g[data-node-id="${connectionDragInfo.targetNodeId}"] rect`);
+          if (prev) prev.removeAttribute('data-drop-target');
+        }
+        connectionDragInfo.targetNodeId = newTargetId;
+        if (newTargetId) {
+          const rect = svg.querySelector(`g[data-node-id="${newTargetId}"] rect`);
+          if (rect) {
+            rect.setAttribute('data-drop-target', 'true');
+            rect.setAttribute('stroke', '#2563eb');
+            rect.setAttribute('stroke-width', '5');
+          }
+        }
+      }
+    }
+
+    function stopConnectionDrag(e) {
+      window.removeEventListener('mousemove', onConnectionDrag);
+      window.removeEventListener('mouseup', stopConnectionDrag);
+      const tempPath = svg.querySelector('#__tempConnection');
+      if (tempPath) tempPath.remove();
+      if (!connectionDragInfo) return;
+
+      const point = getSvgPoint(e.clientX, e.clientY);
+      const target = findNodeAtPoint(point, connectionDragInfo.fromNodeId);
+      const fromId = connectionDragInfo.fromNodeId;
+      connectionDragInfo = null;
+      if (target && target.id !== fromId) {
+        createConnection(fromId, target.id);
+      } else {
+        render(); // clear any highlight
+      }
+    }
+
+    function findNodeAtPoint(point, excludeNodeId) {
+      // Search from topmost (last drawn) to bottom
+      for (let i = state.nodes.length - 1; i >= 0; i--) {
+        const n = state.nodes[i];
+        if (n.id === excludeNodeId) continue;
+        const pad = 12; // slight slack so anchor-drop is forgiving
+        if (point.x >= n.x - pad && point.x <= n.x + n.width + pad &&
+            point.y >= n.y - pad && point.y <= n.y + n.height + pad) {
+          return n;
+        }
+      }
+      return null;
+    }
+
+    function deleteSelected() {
+      if (!selected.type || !selected.id) return;
+      if (selected.type === 'node') {
+        state.nodes = state.nodes.filter(n => n.id !== selected.id);
+        state.connections = state.connections.filter(c => c.from !== selected.id && c.to !== selected.id);
+      } else {
+        state.connections = state.connections.filter(c => c.id !== selected.id);
+      }
+      selected = { type: null, id: null };
+      saveState();
+      render();
+    }
+
+    function updateDetailsPanel() {
+      const node = getSelectedNode();
+      const conn = getSelectedConnection();
+
+      if (node) {
+        emptyDetails.classList.add('hidden');
+        nodeForm.classList.remove('hidden');
+        connectionForm.classList.add('hidden');
+        nodeFields.title.value = node.title || '';
+        nodeFields.type.value = node.type || '';
+        nodeFields.label.value = node.label || '';
+        nodeFields.risk.value = node.risk || 'low';
+        nodeFields.description.value = node.description || '';
+        nodeFields.failure.value = node.failure || '';
+        nodeFields.recovery.value = node.recovery || '';
+        nodeFields.gap.value = node.gap || '';
+        nodeFields.story.value = node.story || '';
+        document.getElementById('nodeTemplate').value = '';
+
+        // For heading / note (text-only) nodes, hide fields that don't apply
+        const isText = node.type === 'heading' || node.type === 'note';
+        const hideForText = ['nodeLabel', 'nodeRisk', 'nodeFailure', 'nodeRecovery', 'nodeGap', 'nodeStory', 'nodeTemplate'];
+        hideForText.forEach(id => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          const label = el.closest('label');
+          if (label) label.style.display = isText ? 'none' : '';
+        });
+        // Relabel the Title input so its purpose is clear for text nodes
+        const titleSpan = nodeFields.title.parentElement?.querySelector('span');
+        if (titleSpan) titleSpan.textContent = isText ? (node.type === 'heading' ? 'Heading text' : 'Note text') : 'Title';
+        const descSpan = nodeFields.description.parentElement?.querySelector('span');
+        if (descSpan) descSpan.textContent = isText ? 'Extra text (optional)' : 'Description';
+        return;
+      }
+
+      if (conn) {
+        emptyDetails.classList.add('hidden');
+        nodeForm.classList.add('hidden');
+        connectionForm.classList.remove('hidden');
+        connFields.label.value = conn.label || '';
+        connFields.risk.value = conn.risk || 'low';
+        connFields.description.value = conn.description || '';
+        connFields.failure.value = conn.failure || '';
+        connFields.recovery.value = conn.recovery || '';
+        connFields.gap.value = conn.gap || '';
+        connFields.story.value = conn.story || '';
+        document.getElementById('connTemplate').value = '';
+        return;
+      }
+
+      emptyDetails.classList.remove('hidden');
+      nodeForm.classList.add('hidden');
+      connectionForm.classList.add('hidden');
+    }
+
+    function applyTemplateToSelected(kind) {
+      if (kind === 'node') {
+        const node = getSelectedNode();
+        const key = document.getElementById('nodeTemplate').value;
+        if (!node || !key) return;
+        const tpl = FAILURE_TEMPLATES[key];
+        node.failure = tpl.failure;
+        node.recovery = tpl.recovery;
+      } else {
+        const conn = getSelectedConnection();
+        const key = document.getElementById('connTemplate').value;
+        if (!conn || !key) return;
+        const tpl = FAILURE_TEMPLATES[key];
+        conn.failure = tpl.failure;
+        conn.recovery = tpl.recovery;
+      }
+      saveState();
+      render();
+    }
+
+    function toggleSimulationMode() {
+      simulationMode = !simulationMode;
+      if (!simulationMode) clearSimulation();
+      render();
+    }
+
+    function updateSimulationButton() {
+      const btn = document.getElementById('simulationModeBtn');
+      btn.textContent = `Simulation Mode: ${simulationMode ? 'On' : 'Off'}`;
+      btn.className = simulationMode
+        ? 'w-full rounded-xl bg-rose-700 px-3 py-2 font-semibold text-white hover:bg-rose-600'
+        : 'w-full rounded-xl bg-rose-600 px-3 py-2 font-semibold text-white hover:bg-rose-500';
+    }
+
+    function clearSimulation() {
+      simulationSourceNodeId = null;
+      state.nodes.forEach(n => n.simulated = 'none');
+      state.connections.forEach(c => c.simulated = 'none');
+      render();
+    }
+
+    function runSimulation(sourceNodeId) {
+      clearSimulationNoRender();
+      simulationSourceNodeId = sourceNodeId;
+
+      const visitedNodes = new Set();
+      const queue = [sourceNodeId];
+      const depthMap = new Map([[sourceNodeId, 0]]);
+
+      while (queue.length) {
+        const nodeId = queue.shift();
+        if (visitedNodes.has(nodeId)) continue;
+        visitedNodes.add(nodeId);
+        const depth = depthMap.get(nodeId) || 0;
+        const node = state.nodes.find(n => n.id === nodeId);
+        if (node) node.simulated = depth === 0 ? 'failed' : 'impacted';
+
+        state.connections
+          .filter(c => c.from === nodeId)
+          .forEach(conn => {
+            conn.simulated = 'impacted';
+            if (!visitedNodes.has(conn.to)) {
+              if (!depthMap.has(conn.to)) depthMap.set(conn.to, depth + 1);
+              queue.push(conn.to);
+            }
+          });
+      }
+
+      render();
+    }
+
+    function clearSimulationNoRender() {
+      state.nodes.forEach(n => n.simulated = 'none');
+      state.connections.forEach(c => c.simulated = 'none');
+    }
+
+    function updateSimulationSummary() {
+      const source = state.nodes.find(n => n.id === simulationSourceNodeId);
+      const impactedNodes = state.nodes.filter(n => n.simulated === 'impacted');
+      const failedNode = state.nodes.find(n => n.simulated === 'failed');
+      const impactedConnections = state.connections.filter(c => c.simulated === 'impacted');
+
+      if (!source || !failedNode) {
+        simulationSummary.classList.add('hidden');
+        simulationSummaryBody.innerHTML = '';
+        return;
+      }
+
+      simulationSummary.classList.remove('hidden');
+      simulationSummaryBody.innerHTML = `
+        <div><strong>Failed node:</strong> ${escapeHtml(source.title)}</div>
+        <div class="mt-1"><strong>Impacted services:</strong> ${impactedNodes.length}</div>
+        <div class="mt-1"><strong>Impacted connections:</strong> ${impactedConnections.length}</div>
+        <div class="mt-2"><strong>Blast radius:</strong> ${impactedNodes.map(n => escapeHtml(n.title)).join(', ') || 'No downstream impact detected.'}</div>
+      `;
+    }
+
+    function getSelectedNode() {
+      return selected.type === 'node' ? state.nodes.find(n => n.id === selected.id) : null;
+    }
+
+    function getSelectedConnection() {
+      return selected.type === 'connection' ? state.connections.find(c => c.id === selected.id) : null;
+    }
+
+    function handleKeyDown(e) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selected.type) {
+        const active = document.activeElement;
+        const inInput = active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName);
+        if (!inInput) {
+          e.preventDefault();
+          deleteSelected();
+        }
+      }
+      if (e.key === 'Escape') {
+        selected = { type: null, id: null };
+        connectionStartNodeId = null;
+        render();
+      }
+    }
+
+    function fitView() {
+      const wrap = document.getElementById('canvasWrap');
+      if (!state.nodes.length) {
+        wrap.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+        return;
+      }
+      let minX = Infinity, minY = Infinity;
+      state.nodes.forEach(n => {
+        if (n.x < minX) minX = n.x;
+        if (n.y < minY) minY = n.y;
+      });
+      wrap.scrollTo({
+        top: Math.max(0, minY - 40),
+        left: Math.max(0, minX - 40),
+        behavior: 'smooth'
+      });
+    }
+
+    function getAnchorPoints(node) {
+      return {
+        top: { x: node.x + node.width / 2, y: node.y },
+        right: { x: node.x + node.width, y: node.y + node.height / 2 },
+        bottom: { x: node.x + node.width / 2, y: node.y + node.height },
+        left: { x: node.x, y: node.y + node.height / 2 }
+      };
+    }
+
+    function getBestAnchors(fromNode, toNode) {
+      const fromAnchors = getAnchorPoints(fromNode);
+      const toAnchors = getAnchorPoints(toNode);
+      let best = null;
+
+      Object.entries(fromAnchors).forEach(([fromSide, fromPoint]) => {
+        Object.entries(toAnchors).forEach(([toSide, toPoint]) => {
+          const dx = fromPoint.x - toPoint.x;
+          const dy = fromPoint.y - toPoint.y;
+          const dist = dx * dx + dy * dy;
+          if (!best || dist < best.dist) {
+            best = { dist, fromSide, toSide, fromPoint, toPoint };
+          }
+        });
+      });
+      return best;
+    }
+
+    function getControlPoints(start, end, fromSide, toSide) {
+      const offset = 80;
+      const c1 = { x: start.x, y: start.y };
+      const c2 = { x: end.x, y: end.y };
+
+      if (fromSide === 'right') c1.x += offset;
+      if (fromSide === 'left') c1.x -= offset;
+      if (fromSide === 'top') c1.y -= offset;
+      if (fromSide === 'bottom') c1.y += offset;
+
+      if (toSide === 'right') c2.x += offset;
+      if (toSide === 'left') c2.x -= offset;
+      if (toSide === 'top') c2.y -= offset;
+      if (toSide === 'bottom') c2.y += offset;
+
+      return { c1, c2 };
+    }
+
+    function getNodeHint(node) {
+      if (node.simulated === 'failed') return 'Simulated failure source';
+      if (node.simulated === 'impacted') return 'Simulated downstream impact';
+      if (node.failure) return 'Failure model added';
+      return 'Click for details';
+    }
+
+    function getSimulationNodeStyle(node) {
+      if (node.simulated === 'failed') return { fill: '#fee2e2' };
+      if (node.simulated === 'impacted') return { fill: '#fef3c7' };
+      return { fill: '#ffffff' };
+    }
+
+    function getSimulationConnectionStyle(conn) {
+      if (conn.simulated === 'impacted') return { stroke: '#dc2626', dash: '10 6' };
+      return { stroke: RISK_COLORS[conn.risk || 'low'] || '#475569', dash: '0' };
+    }
+
+    function exportYaml() {
+      const yaml = toYaml(state);
+      downloadFile('diagram-layout.yml', yaml, 'text/yaml');
+    }
+
+    function importYamlText(text) {
+      const parsed = parseYaml(text);
+      validateImportedState(parsed);
+      state = parsed;
+      selected = { type: null, id: null };
+      connectionStartNodeId = null;
+      simulationSourceNodeId = null;
+      saveState();
+      render();
+      alert('YAML diagram imported.');
+    }
+
+    function exportSvg() {
+      const cloned = buildExportSvg();
+      const svgText = new XMLSerializer().serializeToString(cloned);
+      downloadFile('diagram.svg', svgText, 'image/svg+xml;charset=utf-8');
+    }
+
+    function exportPng() {
+      const cloned = buildExportSvg();
+      const svgText = new XMLSerializer().serializeToString(cloned);
+      const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 2200;
+        canvas.height = 1400;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        canvas.toBlob(blob2 => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob2);
+          a.download = 'diagram.png';
+          a.click();
+          URL.revokeObjectURL(a.href);
+        });
+        URL.revokeObjectURL(url);
+      };
+      img.src = url;
+    }
+
+    function printDiagram() {
+      printArea.innerHTML = '';
+      const title = document.createElement('h1');
+      title.className = 'text-2xl font-bold';
+      title.textContent = state.meta?.title || 'Failure Point Diagram';
+      printArea.appendChild(title);
+
+      const desc = document.createElement('p');
+      desc.className = 'mt-2';
+      desc.textContent = 'Diagram and full descriptions of services, connections, failure points, recovery handling, and gaps.';
+      printArea.appendChild(desc);
+
+      const imgWrap = document.createElement('div');
+      imgWrap.className = 'mt-4';
+      imgWrap.innerHTML = new XMLSerializer().serializeToString(buildExportSvg());
+      printArea.appendChild(imgWrap);
+
+      const nodeSection = document.createElement('div');
+      nodeSection.className = 'mt-6';
+      nodeSection.innerHTML = '<h2 class="text-xl font-bold">Services</h2>';
+      state.nodes.filter(n => n.type !== 'heading' && n.type !== 'note').forEach(node => {
+        const el = document.createElement('div');
+        el.className = 'mt-3 border border-slate-300 p-3 rounded-lg';
+        el.innerHTML = `
+          <div><strong>${escapeHtml(node.title)}</strong> (${escapeHtml(node.type)}) - ${escapeHtml(capitalize(node.risk))} risk</div>
+          <div><strong>Description:</strong> ${escapeHtml(node.description || '-')}</div>
+          <div><strong>Failure points:</strong> ${escapeHtml(node.failure || '-')}</div>
+          <div><strong>Recovery handling:</strong> ${escapeHtml(node.recovery || '-')}</div>
+          <div><strong>Gap notes:</strong> ${escapeHtml(node.gap || '-')}</div>
+        `;
+        nodeSection.appendChild(el);
+      });
+      printArea.appendChild(nodeSection);
+
+      const connSection = document.createElement('div');
+      connSection.className = 'mt-6';
+      connSection.innerHTML = '<h2 class="text-xl font-bold">Connections</h2>';
+      state.connections.forEach(conn => {
+        const from = state.nodes.find(n => n.id === conn.from)?.title || conn.from;
+        const to = state.nodes.find(n => n.id === conn.to)?.title || conn.to;
+        const el = document.createElement('div');
+        el.className = 'mt-3 border border-slate-300 p-3 rounded-lg';
+        el.innerHTML = `
+          <div><strong>${escapeHtml(conn.label || 'Connection')}</strong>: ${escapeHtml(from)} → ${escapeHtml(to)} - ${escapeHtml(capitalize(conn.risk || 'low'))} risk</div>
+          <div><strong>Description:</strong> ${escapeHtml(conn.description || '-')}</div>
+          <div><strong>Failure points:</strong> ${escapeHtml(conn.failure || '-')}</div>
+          <div><strong>Recovery handling:</strong> ${escapeHtml(conn.recovery || '-')}</div>
+          <div><strong>Gap notes:</strong> ${escapeHtml(conn.gap || '-')}</div>
+        `;
+        connSection.appendChild(el);
+      });
+      printArea.appendChild(connSection);
+      window.print();
+    }
+
+    function generateReport() {
+      if (!state.nodes.length && !state.connections.length) {
+        alert('Add some components and connections to the diagram first.');
+        return;
+      }
+
+      const RISK_ORDER = { critical: 4, high: 3, medium: 2, low: 1 };
+      const RISK_LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
+      const RISK_COLOR_CSS = {
+        critical: '#dc2626', high: '#ea580c', medium: '#ca8a04', low: '#16a34a'
+      };
+
+      const nodes = state.nodes.filter(n => n.type !== 'heading' && n.type !== 'note');
+      const conns = state.connections.slice();
+      const nodeById = Object.fromEntries(nodes.map(n => [n.id, n]));
+
+      // Graph analysis: sources (no incoming), sinks (no outgoing), orphans
+      const incoming = new Map(nodes.map(n => [n.id, 0]));
+      const outgoing = new Map(nodes.map(n => [n.id, 0]));
+      conns.forEach(c => {
+        incoming.set(c.to, (incoming.get(c.to) || 0) + 1);
+        outgoing.set(c.from, (outgoing.get(c.from) || 0) + 1);
+      });
+      const sources = nodes.filter(n => incoming.get(n.id) === 0 && outgoing.get(n.id) > 0);
+      const sinks = nodes.filter(n => outgoing.get(n.id) === 0 && incoming.get(n.id) > 0);
+      const orphans = nodes.filter(n => incoming.get(n.id) === 0 && outgoing.get(n.id) === 0);
+
+      // Risk tallies
+      const riskTally = (items) => items.reduce((acc, it) => {
+        const k = it.risk || 'low';
+        acc[k] = (acc[k] || 0) + 1;
+        return acc;
+      }, {});
+      const nodeRisk = riskTally(nodes);
+      const connRisk = riskTally(conns);
+
+      const highRiskNodes = nodes.filter(n => n.risk === 'high' || n.risk === 'critical')
+        .sort((a, b) => (RISK_ORDER[b.risk] || 0) - (RISK_ORDER[a.risk] || 0));
+      const highRiskConns = conns.filter(c => c.risk === 'high' || c.risk === 'critical')
+        .sort((a, b) => (RISK_ORDER[b.risk] || 0) - (RISK_ORDER[a.risk] || 0));
+
+      // Trace each linear flow from every source via BFS to describe data paths
+      function describePaths() {
+        if (!sources.length) return [];
+        const paths = [];
+        sources.forEach(src => {
+          const stack = [{ node: src, path: [src], edges: [] }];
+          const seen = new Set();
+          while (stack.length) {
+            const { node, path, edges } = stack.pop();
+            const outs = conns.filter(c => c.from === node.id);
+            if (!outs.length) {
+              paths.push({ path, edges });
+              continue;
+            }
+            outs.forEach(c => {
+              const next = nodeById[c.to];
+              if (!next) return;
+              const key = path.map(p => p.id).join('>') + '>' + next.id;
+              if (seen.has(key)) {
+                // cycle or revisit — still record termination
+                paths.push({ path: [...path, next], edges: [...edges, c], cycle: true });
+                return;
+              }
+              seen.add(key);
+              if (path.find(p => p.id === next.id)) {
+                paths.push({ path: [...path, next], edges: [...edges, c], cycle: true });
+                return;
+              }
+              stack.push({ node: next, path: [...path, next], edges: [...edges, c] });
+            });
+          }
+        });
+        return paths;
+      }
+      const paths = describePaths();
+
+      // Aggregate failure points / recovery strategies / gaps
+      const aggFailures = [];
+      const aggRecovery = [];
+      const aggGaps = [];
+      const aggStories = [];
+      nodes.forEach(n => {
+        if (n.failure) aggFailures.push({ kind: 'Component', name: n.title, risk: n.risk, text: n.failure });
+        if (n.recovery) aggRecovery.push({ kind: 'Component', name: n.title, risk: n.risk, text: n.recovery });
+        if (n.gap) aggGaps.push({ kind: 'Component', name: n.title, risk: n.risk, text: n.gap });
+        if (n.story) aggStories.push({ kind: 'Component', name: n.title, risk: n.risk, text: n.story });
+      });
+      conns.forEach(c => {
+        const label = `${nodeById[c.from]?.title || '?'} → ${nodeById[c.to]?.title || '?'}${c.label ? ` (${c.label})` : ''}`;
+        if (c.failure) aggFailures.push({ kind: 'Dataflow', name: label, risk: c.risk, text: c.failure });
+        if (c.recovery) aggRecovery.push({ kind: 'Dataflow', name: label, risk: c.risk, text: c.recovery });
+        if (c.gap) aggGaps.push({ kind: 'Dataflow', name: label, risk: c.risk, text: c.gap });
+        if (c.story) aggStories.push({ kind: 'Dataflow', name: label, risk: c.risk, text: c.story });
+      });
+      [aggFailures, aggRecovery, aggGaps, aggStories].forEach(arr =>
+        arr.sort((a, b) => (RISK_ORDER[b.risk] || 0) - (RISK_ORDER[a.risk] || 0))
+      );
+
+      const now = new Date();
+      const dateStr = now.toLocaleString();
+      const title = state.meta?.title || 'Failure Point Diagram';
+
+      // Helpers
+      const esc = escapeHtml;
+      const riskBadge = (r) => `<span class="risk" style="background:${RISK_COLOR_CSS[r || 'low']}">${esc(RISK_LABEL[r || 'low'] || 'Low')}</span>`;
+      const para = (s) => s ? esc(s).replace(/\n+/g, '</p><p>') : '<em class="muted">Not specified.</em>';
+
+      // Narrative overview sentence
+      const overviewSentence = (() => {
+        const parts = [];
+        parts.push(`This report covers <strong>${nodes.length}</strong> component${nodes.length === 1 ? '' : 's'} and <strong>${conns.length}</strong> dataflow connection${conns.length === 1 ? '' : 's'}.`);
+        if (sources.length) parts.push(`The architecture has <strong>${sources.length}</strong> entry point${sources.length === 1 ? '' : 's'} (${sources.map(n => esc(n.title)).join(', ')}).`);
+        if (sinks.length) parts.push(`It has <strong>${sinks.length}</strong> terminal component${sinks.length === 1 ? '' : 's'} (${sinks.map(n => esc(n.title)).join(', ')}).`);
+        if (orphans.length) parts.push(`<strong>${orphans.length}</strong> component${orphans.length === 1 ? ' is' : 's are'} currently isolated with no connections: ${orphans.map(n => esc(n.title)).join(', ')}.`);
+        const highCount = highRiskNodes.length + highRiskConns.length;
+        if (highCount) parts.push(`<strong>${highCount}</strong> element${highCount === 1 ? '' : 's'} carry high or critical risk and should be prioritized.`);
+        return parts.join(' ');
+      })();
+
+      // Component sections
+      const componentHtml = nodes.map(n => {
+        const inbound = conns.filter(c => c.to === n.id).map(c => nodeById[c.from]?.title).filter(Boolean);
+        const outbound = conns.filter(c => c.from === n.id).map(c => nodeById[c.to]?.title).filter(Boolean);
+        return `
+          <section class="card">
+            <div class="card-head">
+              <h3>${esc(n.icon || '')} ${esc(n.title)} ${riskBadge(n.risk)}</h3>
+              <div class="muted small">Type: ${esc(n.type)} · Short label: ${esc(n.label || '—')}</div>
+            </div>
+            <div class="card-body">
+              <div class="field"><div class="field-label">Description</div><div class="field-body"><p>${para(n.description)}</p></div></div>
+              <div class="field"><div class="field-label">Points of Failure</div><div class="field-body"><p>${para(n.failure)}</p></div></div>
+              <div class="field"><div class="field-label">Recovery Handling</div><div class="field-body"><p>${para(n.recovery)}</p></div></div>
+              <div class="field"><div class="field-label">Gap Notes</div><div class="field-body"><p>${para(n.gap)}</p></div></div>
+              <div class="field"><div class="field-label">Issue / Story</div><div class="field-body"><p>${para(n.story)}</p></div></div>
+              <div class="field"><div class="field-label">Connectivity</div><div class="field-body">
+                <div class="small"><strong>Inbound from:</strong> ${inbound.length ? inbound.map(esc).join(', ') : '<em class="muted">None</em>'}</div>
+                <div class="small"><strong>Outbound to:</strong> ${outbound.length ? outbound.map(esc).join(', ') : '<em class="muted">None</em>'}</div>
+              </div></div>
+            </div>
+          </section>`;
+      }).join('');
+
+      // Dataflow sections
+      const dataflowHtml = conns.map(c => {
+        const fromN = nodeById[c.from];
+        const toN = nodeById[c.to];
+        const fromTitle = fromN?.title || '(unknown)';
+        const toTitle = toN?.title || '(unknown)';
+        return `
+          <section class="card">
+            <div class="card-head">
+              <h3>${esc(c.label || 'Connection')} ${riskBadge(c.risk)}</h3>
+              <div class="muted small"><strong>${esc(fromTitle)}</strong> → <strong>${esc(toTitle)}</strong></div>
+            </div>
+            <div class="card-body">
+              <div class="field"><div class="field-label">Description</div><div class="field-body"><p>${para(c.description)}</p></div></div>
+              <div class="field"><div class="field-label">Points of Failure</div><div class="field-body"><p>${para(c.failure)}</p></div></div>
+              <div class="field"><div class="field-label">Recovery Handling</div><div class="field-body"><p>${para(c.recovery)}</p></div></div>
+              <div class="field"><div class="field-label">Gap Notes</div><div class="field-body"><p>${para(c.gap)}</p></div></div>
+              <div class="field"><div class="field-label">Issue / Story</div><div class="field-body"><p>${para(c.story)}</p></div></div>
+            </div>
+          </section>`;
+      }).join('');
+
+      // Path narrative
+      const pathsHtml = paths.length
+        ? paths.slice(0, 40).map((p, i) => {
+            const seq = p.path.map(n => `<strong>${esc(n.title)}</strong>`).join(' → ');
+            const cycleNote = p.cycle ? ' <em class="muted">(cycle or revisit detected — path truncated)</em>' : '';
+            const edgeDetails = p.edges.map(e => {
+              const risk = RISK_LABEL[e.risk || 'low'];
+              return `<li>${esc(nodeById[e.from]?.title || '?')} → ${esc(nodeById[e.to]?.title || '?')} via <em>${esc(e.label || 'connection')}</em> — ${risk} risk${e.failure ? `; failure modes: ${esc(truncate(e.failure, 140))}` : ''}</li>`;
+            }).join('');
+            return `
+              <div class="path">
+                <div class="path-head">Path ${i + 1}: ${seq}${cycleNote}</div>
+                ${edgeDetails ? `<ul class="path-edges">${edgeDetails}</ul>` : ''}
+              </div>`;
+          }).join('')
+        : '<p class="muted">No traceable dataflow paths (add connections between components to see end-to-end flows).</p>';
+
+      // Aggregate bullets
+      const makeBullets = (arr) => arr.length
+        ? `<ul class="agg">${arr.map(item => `<li><span class="agg-meta">${riskBadge(item.risk)} <strong>${esc(item.kind)}</strong> · ${esc(item.name)}:</span> ${esc(item.text)}</li>`).join('')}</ul>`
+        : '<p class="muted">None recorded.</p>';
+
+      // Risk summary cards
+      const riskCard = (tally, label) => `
+        <div class="risk-card">
+          <div class="risk-card-title">${label}</div>
+          <div class="risk-row"><span class="risk" style="background:${RISK_COLOR_CSS.critical}">Critical</span><span>${tally.critical || 0}</span></div>
+          <div class="risk-row"><span class="risk" style="background:${RISK_COLOR_CSS.high}">High</span><span>${tally.high || 0}</span></div>
+          <div class="risk-row"><span class="risk" style="background:${RISK_COLOR_CSS.medium}">Medium</span><span>${tally.medium || 0}</span></div>
+          <div class="risk-row"><span class="risk" style="background:${RISK_COLOR_CSS.low}">Low</span><span>${tally.low || 0}</span></div>
+        </div>`;
+
+      const diagramSvgText = new XMLSerializer().serializeToString(buildExportSvg());
+
+      const html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8" />
+<title>${esc(title)} — Failure Analysis Report</title>
+<style>
+  :root { --border:#e2e8f0; --muted:#64748b; --ink:#0f172a; --bg:#f8fafc; --accent:#0f766e; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif; color: var(--ink); background: var(--bg); margin: 0; padding: 32px; line-height: 1.55; }
+  .report { max-width: 980px; margin: 0 auto; background: white; padding: 40px 48px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+  header.report-head { border-bottom: 3px solid var(--accent); padding-bottom: 16px; margin-bottom: 24px; }
+  h1 { font-size: 28px; margin: 0 0 6px 0; }
+  h2 { font-size: 22px; border-bottom: 1px solid var(--border); padding-bottom: 6px; margin-top: 36px; }
+  h3 { font-size: 17px; margin: 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .toolbar { position: sticky; top: 0; background: white; padding: 12px 0; margin-bottom: 12px; display: flex; gap: 8px; border-bottom: 1px solid var(--border); z-index: 10; }
+  .toolbar button { background: var(--accent); color: white; border: 0; padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 14px; }
+  .toolbar button.secondary { background: #475569; }
+  .overview { background: #f0fdfa; border-left: 4px solid var(--accent); padding: 14px 18px; border-radius: 6px; margin-top: 14px; }
+  .summary-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 16px; }
+  .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; text-align: center; }
+  .stat-num { font-size: 26px; font-weight: 700; color: var(--accent); }
+  .stat-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .risk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
+  .risk-card { border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+  .risk-card-title { font-weight: 700; margin-bottom: 8px; font-size: 14px; }
+  .risk-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 14px; }
+  .risk { color: white; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.03em; }
+  .card { border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; margin-top: 14px; background: white; page-break-inside: avoid; }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .card-head h3 { display: flex; align-items: center; gap: 8px; }
+  .card-body { margin-top: 10px; }
+  .field { display: grid; grid-template-columns: 170px 1fr; gap: 10px; padding: 6px 0; border-top: 1px dashed #eef2f7; }
+  .field:first-child { border-top: 0; }
+  .field-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding-top: 2px; }
+  .field-body p { margin: 0 0 6px 0; }
+  .path { border-left: 3px solid var(--accent); padding: 8px 14px; margin: 10px 0; background: #f8fafc; border-radius: 0 6px 6px 0; }
+  .path-head { font-size: 14px; margin-bottom: 4px; }
+  .path-edges { margin: 4px 0 0 18px; padding: 0; font-size: 13px; color: #334155; }
+  .path-edges li { margin: 2px 0; }
+  ul.agg { padding-left: 20px; }
+  ul.agg li { margin-bottom: 8px; }
+  .agg-meta { margin-right: 4px; }
+  .diagram-wrap { margin-top: 16px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: white; }
+  .diagram-wrap svg { width: 100%; height: auto; display: block; }
+  footer { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; text-align: center; }
+  @media print {
+    body { background: white; padding: 0; }
+    .report { box-shadow: none; padding: 0; max-width: none; }
+    .toolbar { display: none; }
+    h2 { page-break-after: avoid; }
+    .card { page-break-inside: avoid; }
+  }
+</style>
+</head><body>
+<div class="report">
+  <div class="toolbar">
+    <button onclick="window.print()">Print / Save as PDF</button>
+    <button class="secondary" onclick="downloadMd()">Download Markdown</button>
+  </div>
+
+  <header class="report-head">
+    <h1>${esc(title)}</h1>
+    <div class="muted">Failure Analysis &amp; Dataflow Report · Generated ${esc(dateStr)}</div>
+  </header>
+
+  <h2>1. Executive Summary</h2>
+  <div class="overview">${overviewSentence}</div>
+  <div class="summary-grid">
+    <div class="stat"><div class="stat-num">${nodes.length}</div><div class="stat-label">Components</div></div>
+    <div class="stat"><div class="stat-num">${conns.length}</div><div class="stat-label">Dataflows</div></div>
+    <div class="stat"><div class="stat-num">${aggFailures.length}</div><div class="stat-label">Failure Notes</div></div>
+    <div class="stat"><div class="stat-num">${aggGaps.length}</div><div class="stat-label">Known Gaps</div></div>
+    <div class="stat"><div class="stat-num">${aggStories.length}</div><div class="stat-label">Sprint Stories</div></div>
+  </div>
+  <div class="risk-grid">
+    ${riskCard(nodeRisk, 'Component Risk Distribution')}
+    ${riskCard(connRisk, 'Dataflow Risk Distribution')}
+  </div>
+
+  <h2>2. Architecture Diagram</h2>
+  <div class="diagram-wrap">${diagramSvgText}</div>
+
+  <h2>3. Dataflow Narrative</h2>
+  <p class="muted small">End-to-end paths traced from every entry point through the system. Each path lists the sequence of components and the failure modes noted on each connection.</p>
+  ${pathsHtml}
+
+  <h2>4. High-Risk Elements (Priority Review)</h2>
+  ${highRiskNodes.length || highRiskConns.length ? `
+    ${highRiskNodes.length ? `<h3 class="small" style="margin-top:10px">Components</h3><ul class="agg">${highRiskNodes.map(n => `<li>${riskBadge(n.risk)} <strong>${esc(n.title)}</strong>${n.failure ? ` — ${esc(truncate(n.failure, 200))}` : ''}</li>`).join('')}</ul>` : ''}
+    ${highRiskConns.length ? `<h3 class="small" style="margin-top:10px">Dataflows</h3><ul class="agg">${highRiskConns.map(c => `<li>${riskBadge(c.risk)} <strong>${esc(nodeById[c.from]?.title || '?')} → ${esc(nodeById[c.to]?.title || '?')}</strong> (${esc(c.label || 'connection')})${c.failure ? ` — ${esc(truncate(c.failure, 200))}` : ''}</li>`).join('')}</ul>` : ''}
+  ` : '<p class="muted">No high or critical risk elements flagged.</p>'}
+
+  <h2>5. Components (Detailed)</h2>
+  ${componentHtml || '<p class="muted">No components in the diagram.</p>'}
+
+  <h2>6. Dataflows (Detailed)</h2>
+  ${dataflowHtml || '<p class="muted">No dataflow connections in the diagram.</p>'}
+
+  <h2>7. Consolidated Points of Failure</h2>
+  ${makeBullets(aggFailures)}
+
+  <h2>8. Consolidated Recovery Strategies</h2>
+  ${makeBullets(aggRecovery)}
+
+  <h2>9. Known Gaps &amp; Open Questions</h2>
+  ${makeBullets(aggGaps)}
+
+  <h2>10. Sprint Backlog (Issues / Stories)</h2>
+  <p class="muted small">Stories defined on components and dataflows to address gaps and reduce risk. Sorted by risk so the highest-impact work surfaces first — copy directly into your sprint planning tool.</p>
+  ${aggStories.length
+    ? `<ol class="agg">${aggStories.map(item => `<li><span class="agg-meta">${riskBadge(item.risk)} <strong>${esc(item.kind)}</strong> · ${esc(item.name)}:</span><div style="margin-top:4px; white-space: pre-wrap;">${esc(item.text)}</div></li>`).join('')}</ol>`
+    : '<p class="muted">No sprint stories have been defined yet. Open any component or dataflow and fill in the "Issue / Story" field to populate the sprint backlog.</p>'
+  }
+
+  <footer>Generated by the Failure Point Diagram Tool · ${esc(dateStr)}</footer>
+</div>
+
+<script>
+  const MD_CONTENT = ${JSON.stringify(buildMarkdownReport())};
+  const MD_FILENAME = ${JSON.stringify((title || 'failure-report').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-report.md')};
+  function downloadMd() {
+    const blob = new Blob([MD_CONTENT], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = MD_FILENAME; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+<\/script>
+</body></html>`;
+
+      const w = window.open('', '_blank');
+      if (!w) {
+        // Popup blocked — fall back to download
+        downloadFile('failure-report.html', html, 'text/html;charset=utf-8');
+        alert('Popup blocked. The report has been downloaded as an HTML file instead.');
+        return;
+      }
+      w.document.open();
+      w.document.write(html);
+      w.document.close();
+    }
+
+    function buildMarkdownReport() {
+      const title = state.meta?.title || 'Failure Point Diagram';
+      const reportNodes = state.nodes.filter(n => n.type !== 'heading' && n.type !== 'note');
+      const nodeById = Object.fromEntries(reportNodes.map(n => [n.id, n]));
+      const lines = [];
+      const cap = (s) => capitalize(s || 'low');
+
+      lines.push(`# ${title}`);
+      lines.push('');
+      lines.push(`_Failure Analysis & Dataflow Report — Generated ${new Date().toLocaleString()}_`);
+      lines.push('');
+      lines.push(`**Components:** ${reportNodes.length}  `);
+      lines.push(`**Dataflows:** ${state.connections.length}`);
+      lines.push('');
+
+      lines.push('## Components');
+      lines.push('');
+      if (!reportNodes.length) lines.push('_None._');
+      reportNodes.forEach(n => {
+        lines.push(`### ${n.icon || ''} ${n.title}`.trim());
+        lines.push('');
+        lines.push(`- **Type:** ${n.type}`);
+        lines.push(`- **Short label:** ${n.label || '—'}`);
+        lines.push(`- **Risk:** ${cap(n.risk)}`);
+        lines.push(`- **Description:** ${n.description || '_Not specified._'}`);
+        lines.push(`- **Points of Failure:** ${n.failure || '_Not specified._'}`);
+        lines.push(`- **Recovery Handling:** ${n.recovery || '_Not specified._'}`);
+        lines.push(`- **Gap Notes:** ${n.gap || '_Not specified._'}`);
+        lines.push(`- **Issue / Story:** ${n.story || '_Not specified._'}`);
+        lines.push('');
+      });
+
+      lines.push('## Dataflows');
+      lines.push('');
+      if (!state.connections.length) lines.push('_None._');
+      state.connections.forEach(c => {
+        const fromT = nodeById[c.from]?.title || '(unknown)';
+        const toT = nodeById[c.to]?.title || '(unknown)';
+        lines.push(`### ${fromT} → ${toT}: ${c.label || 'Connection'}`);
+        lines.push('');
+        lines.push(`- **Risk:** ${cap(c.risk)}`);
+        lines.push(`- **Description:** ${c.description || '_Not specified._'}`);
+        lines.push(`- **Points of Failure:** ${c.failure || '_Not specified._'}`);
+        lines.push(`- **Recovery Handling:** ${c.recovery || '_Not specified._'}`);
+        lines.push(`- **Gap Notes:** ${c.gap || '_Not specified._'}`);
+        lines.push(`- **Issue / Story:** ${c.story || '_Not specified._'}`);
+        lines.push('');
+      });
+
+      // Sprint backlog section
+      const stories = [];
+      reportNodes.forEach(n => { if (n.story) stories.push({ kind: 'Component', name: n.title, risk: n.risk || 'low', text: n.story }); });
+      state.connections.forEach(c => {
+        if (!c.story) return;
+        const fromT = nodeById[c.from]?.title || '?';
+        const toT = nodeById[c.to]?.title || '?';
+        stories.push({ kind: 'Dataflow', name: `${fromT} → ${toT}${c.label ? ` (${c.label})` : ''}`, risk: c.risk || 'low', text: c.story });
+      });
+      const RISK_ORDER = { critical: 4, high: 3, medium: 2, low: 1 };
+      stories.sort((a, b) => (RISK_ORDER[b.risk] || 0) - (RISK_ORDER[a.risk] || 0));
+
+      lines.push('## Sprint Backlog');
+      lines.push('');
+      if (!stories.length) {
+        lines.push('_No sprint stories defined._');
+      } else {
+        stories.forEach((s, i) => {
+          lines.push(`### Story ${i + 1} — ${cap(s.risk)} risk · ${s.kind}: ${s.name}`);
+          lines.push('');
+          lines.push(s.text);
+          lines.push('');
+        });
+      }
+
+      return lines.join('\n');
+    }
+
+    function buildExportSvg() {
+      const cloned = svg.cloneNode(true);
+      cloned.setAttribute('xmlns', SVG_NS);
+      cloned.setAttribute('viewBox', '0 0 2200 1400');
+      cloned.setAttribute('width', '2200');
+      cloned.setAttribute('height', '1400');
+      const bg = createSvg('rect');
+      bg.setAttribute('x', '0');
+      bg.setAttribute('y', '0');
+      bg.setAttribute('width', '2200');
+      bg.setAttribute('height', '1400');
+      bg.setAttribute('fill', '#ffffff');
+      cloned.insertBefore(bg, cloned.firstChild);
+      return cloned;
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(defaultState);
+        const parsed = JSON.parse(raw);
+        if (!parsed.nodes || !parsed.connections) return structuredClone(defaultState);
+        parsed.nodes.forEach(n => {
+          if (!n.risk) n.risk = 'low';
+          if (!n.simulated) n.simulated = 'none';
+        });
+        parsed.connections.forEach(c => {
+          if (!c.risk) c.risk = 'low';
+          if (!c.simulated) c.simulated = 'none';
+        });
+        return parsed;
+      } catch {
+        return structuredClone(defaultState);
+      }
+    }
+
+    function createSvg(name) {
+      return document.createElementNS(SVG_NS, name);
+    }
+
+    function getSvgPoint(clientX, clientY) {
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      return pt.matrixTransform(svg.getScreenCTM().inverse());
+    }
+
+    function cubicPoint(p0, p1, p2, p3, t) {
+      const mt = 1 - t;
+      return {
+        x: mt ** 3 * p0.x + 3 * mt ** 2 * t * p1.x + 3 * mt * t ** 2 * p2.x + t ** 3 * p3.x,
+        y: mt ** 3 * p0.y + 3 * mt ** 2 * t * p1.y + 3 * mt * t ** 2 * p2.y + t ** 3 * p3.y
+      };
+    }
+
+    function truncate(str, max) {
+      return (str || '').length > max ? str.slice(0, max - 1) + '…' : (str || '');
+    }
+
+    function capitalize(str) {
+      const s = String(str || '');
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+
+    function downloadFile(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+
+    function toYaml(data) {
+      const lines = [];
+      lines.push('meta:');
+      lines.push(`  title: ${yamlScalar(data.meta?.title || 'Failure Point Diagram')}`);
+      lines.push(`  version: ${data.meta?.version ?? 2}`);
+      lines.push('nodes:');
+      data.nodes.forEach(node => {
+        lines.push('  -');
+        for (const key of ['id','type','title','label','icon','x','y','width','height','description','failure','recovery','gap','story','risk']) {
+          lines.push(`    ${key}: ${yamlScalar(node[key])}`);
+        }
+      });
+      lines.push('connections:');
+      data.connections.forEach(conn => {
+        lines.push('  -');
+        for (const key of ['id','from','to','label','description','failure','recovery','gap','story','risk']) {
+          lines.push(`    ${key}: ${yamlScalar(conn[key])}`);
+        }
+      });
+      return lines.join('\n');
+    }
+
+    function yamlScalar(value) {
+      if (typeof value === 'number') return String(value);
+      const str = String(value ?? '');
+      if (str.includes('\n')) {
+        return `|\n${str.split('\n').map(line => '      ' + line).join('\n')}`;
+      }
+      return JSON.stringify(str);
+    }
+
+    function parseYaml(text) {
+      const result = { meta: {}, nodes: [], connections: [] };
+      const lines = text.replace(/\r/g, '').split('\n');
+      let section = null;
+      let currentItem = null;
+      let currentKey = null;
+      let blockBuffer = [];
+
+      function flushBlock() {
+        if (currentItem && currentKey && blockBuffer.length) {
+          currentItem[currentKey] = blockBuffer.join('\n');
+          blockBuffer = [];
+          currentKey = null;
+        }
+      }
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!line.trim()) continue;
+
+        if (currentKey && /^\s{6}/.test(line)) {
+          blockBuffer.push(line.replace(/^\s{6}/, ''));
+          continue;
+        } else {
+          flushBlock();
+        }
+
+        if (/^meta:\s*$/.test(line)) { section = 'meta'; continue; }
+        if (/^nodes:\s*$/.test(line)) { section = 'nodes'; continue; }
+        if (/^connections:\s*$/.test(line)) { section = 'connections'; continue; }
+
+        if (/^\s{2}-\s*$/.test(line)) {
+          currentItem = {};
+          if (section === 'nodes') result.nodes.push(currentItem);
+          else if (section === 'connections') result.connections.push(currentItem);
+          continue;
+        }
+
+        const metaMatch = section === 'meta' ? line.match(/^\s{2}([A-Za-z0-9_]+):\s*(.*)$/) : null;
+        if (metaMatch) {
+          result.meta[metaMatch[1]] = parseYamlValue(metaMatch[2]);
+          continue;
+        }
+
+        const itemMatch = line.match(/^\s{4}([A-Za-z0-9_]+):\s*(.*)$/);
+        if (itemMatch && currentItem) {
+          const [, key, raw] = itemMatch;
+          if (raw === '|') {
+            currentKey = key;
+            blockBuffer = [];
+          } else {
+            currentItem[key] = parseYamlValue(raw);
+          }
+        }
+      }
+
+      flushBlock();
+      return result;
+    }
+
+    function parseYamlValue(raw) {
+      const trimmed = raw.trim();
+      if (trimmed === '') return '';
+      if (/^-?\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+      if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+        try { return JSON.parse(trimmed.replace(/^'/, '"').replace(/'$/, '"')); } catch { return trimmed.slice(1, -1); }
+      }
+      return trimmed;
+    }
+
+    function validateImportedState(data) {
+      if (!data || !Array.isArray(data.nodes) || !Array.isArray(data.connections)) {
+        throw new Error('Invalid YAML structure. Expected meta, nodes, and connections.');
+      }
+      data.meta = data.meta || { title: 'Failure Point Diagram', version: 2 };
+      data.nodes = data.nodes.map(n => ({
+        id: n.id || crypto.randomUUID(),
+        type: n.type || 'text',
+        title: n.title || 'Item',
+        label: n.label || '',
+        icon: n.icon || '📝',
+        x: Number(n.x || 100),
+        y: Number(n.y || 100),
+        width: Number(n.width || 176),
+        height: Number(n.height || 96),
+        description: n.description || '',
+        failure: n.failure || '',
+        recovery: n.recovery || '',
+        gap: n.gap || '',
+        story: n.story || '',
+        risk: n.risk || 'low',
+        simulated: 'none'
+      }));
+      data.connections = data.connections.map(c => ({
+        id: c.id || crypto.randomUUID(),
+        from: c.from,
+        to: c.to,
+        label: c.label || 'Connection',
+        description: c.description || '',
+        failure: c.failure || '',
+        recovery: c.recovery || '',
+        gap: c.gap || '',
+        story: c.story || '',
+        risk: c.risk || 'low',
+        simulated: 'none'
+      }));
+    }
+  </script>
+</body>
+</html>
